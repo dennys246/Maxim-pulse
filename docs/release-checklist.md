@@ -100,9 +100,16 @@ Install the release's robot app from the Pollen dashboard on a robot with Wi-Fi.
 - [ ] Cold boot without network, then connect Wi-Fi: the by-ear option is absent at first and
       appears on its own once the voice is ready, with no restart.
 - [ ] The health strip shows the **robot's own** CPU and RAM.
-- [ ] A short conversation: it hears, answers aloud, and moves its head.
-- [ ] **Stop from the dashboard:** the session-end consolidation runs (the app log says so), and
-      `~/.maxim/` on the robot grows.
+- [ ] A short **typed** conversation in the Console, through the configured leader: every turn
+      gets a text reply, or, on pymaxim after 1.3.4, a stated reason when the turn did nothing
+      (#1743).
+      Known gaps, not regressions: the robot does not hear speech or answer aloud (there is no
+      speech-to-text path yet), and Talk does not move the head. Talk reaches the body-less
+      `console_agent` (pymaxim #1439, planned for 1.4) and stays disembodied by design (#1841).
+- [ ] **Stop from the dashboard, mid-reply:** the session-end consolidation runs (the app log says
+      so), and `~/.maxim/` on the robot grows. In `journalctl -u reachy-mini-daemon`, "App stopped
+      successfully" follows "Stopping app" within 20 s, and "forcing termination" never appears
+      (Pollen's kill; pulse #67).
 - [ ] Start it again: it remembers something from the last session.
 - [ ] Logs → Runs lists the robot's own sessions.
 
