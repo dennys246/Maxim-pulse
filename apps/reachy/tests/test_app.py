@@ -57,11 +57,8 @@ class FakeHandle:
         self.stop_calls: list[dict] = []
         self.finished = finished
 
-    def stop(self, *, consolidation: str, deadline: Any = None) -> bool | None:
-        call: dict = {"consolidation": consolidation}
-        if deadline is not None:  # pymaxim >= 1.3.4 only
-            call["deadline"] = deadline
-        self.stop_calls.append(call)
+    def stop(self, *, consolidation: str, deadline: Any) -> bool | None:
+        self.stop_calls.append({"consolidation": consolidation, "deadline": deadline})
         return self.finished
 
 
@@ -82,14 +79,25 @@ class FakeDeadline:
         return FakeDeadline(max(time.monotonic(), self.at - max(0.0, seconds)))
 
 
-def install_fake_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
-    """pymaxim >= 1.3.4 is installed: ``maxim.utils.deadline`` imports."""
-    mod = types.ModuleType("maxim.utils.deadline")
-    mod.Deadline = FakeDeadline  # type: ignore[attr-defined]
+def _device_player_functions() -> dict[str, Any]:
+    """pymaxim's ``start_device_player`` / ``stop_device_player``, as no-ops."""
+    return {"start_device_player": lambda mini: True, "stop_device_player": lambda mini: None}
+
+
+@pytest.fixture(autouse=True)
+def fake_pymaxim_stop_and_player(monkeypatch: pytest.MonkeyPatch) -> None:
+    """What ``run()`` itself imports from pymaxim (>= 1.3.4, the robot extra's floor):
+    ``maxim.utils.deadline.Deadline`` and the speaker lifecycle in ``maxim.utils.audio``.
+    A test that fakes more of pymaxim (``install_fake_pymaxim``) keeps both."""
+    deadline = types.ModuleType("maxim.utils.deadline")
+    deadline.Deadline = FakeDeadline  # type: ignore[attr-defined]
+    audio = types.ModuleType("maxim.utils.audio")
+    for name, fn in _device_player_functions().items():
+        setattr(audio, name, fn)
     for name in ("maxim", "maxim.utils"):
-        if name not in sys.modules:
-            monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
-    monkeypatch.setitem(sys.modules, "maxim.utils.deadline", mod)
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    monkeypatch.setitem(sys.modules, "maxim.utils.deadline", deadline)
+    monkeypatch.setitem(sys.modules, "maxim.utils.audio", audio)
 
 
 def make_app(
@@ -122,7 +130,8 @@ def test_stop_event_triggers_full_consolidation_and_server_stop() -> None:
     app, server, handle = make_app(resolvable=True)
     run_to_completion(app)
     # THE regression guard: dashboard stop = session boundary = FULL consolidation.
-    assert handle.stop_calls == [{"consolidation": "full"}]
+    [call] = handle.stop_calls
+    assert call["consolidation"] == "full"
     assert server.stopped
 
 
@@ -139,10 +148,7 @@ def test_the_stop_budget_adds_up_to_pollens_kill() -> None:
     )  # the lifespan returns before the join
 
 
-def test_on_pymaxim_1_3_4_the_agents_stop_ends_before_the_server_and_voice_shares(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    install_fake_deadline(monkeypatch)
+def test_the_agents_stop_ends_before_the_server_and_voice_shares() -> None:
     app, server, handle = make_app(resolvable=True)
     started = time.monotonic()
     run_to_completion(app)
@@ -154,22 +160,13 @@ def test_on_pymaxim_1_3_4_the_agents_stop_ends_before_the_server_and_voice_share
 
 
 def test_an_agent_stop_that_overran_its_share_is_logged_and_the_server_still_stops(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    install_fake_deadline(monkeypatch)
     app, server, _ = make_app(resolvable=True, handle=FakeHandle(finished=False))
     with caplog.at_level(logging.WARNING, logger="maxim_reachy_app.app"):
         run_to_completion(app)
     assert "did not finish within its 9 s share of Pollen's 20 s stop" in caplog.text
     assert server.stopped
-
-
-def test_on_pymaxim_1_3_3_the_agents_stop_stays_unbounded() -> None:
-    # No maxim.utils.deadline: 1.3.3 consolidates BEFORE saving, so a bound
-    # could skip saves. The call is exactly the old one.
-    app, _, handle = make_app(resolvable=True)
-    run_to_completion(app)
-    assert handle.stop_calls == [{"consolidation": "full"}]
 
 
 def test_unresolvable_config_serves_setup_only_and_builds_no_agent() -> None:
@@ -181,7 +178,7 @@ def test_unresolvable_config_serves_setup_only_and_builds_no_agent() -> None:
 
 def test_server_stops_even_if_handle_stop_raises() -> None:
     class ExplodingHandle(FakeHandle):
-        def stop(self, *, consolidation: str, deadline: Any = None) -> bool | None:
+        def stop(self, *, consolidation: str, deadline: Any) -> bool | None:
             raise RuntimeError("consolidation crashed")
 
     server = FakeServer()
@@ -248,7 +245,7 @@ def install_fake_pymaxim(monkeypatch: pytest.MonkeyPatch) -> dict:
         pairing_announcer=None,
         pairing_ready=None,
         health_monitor=False,
-        stop_budget_s=None,  # pymaxim >= 1.3.4
+        stop_budget_s=None,
     ):
         calls["build_app"].append(
             {
@@ -299,6 +296,8 @@ def install_fake_pymaxim(monkeypatch: pytest.MonkeyPatch) -> dict:
     def make_pairing_announcer(tts, speak):
         return lambda code: speak(tts.synthesize(f"code {code}"), sample_rate=22050)
 
+    exceptions_mod = types.ModuleType("maxim.exceptions")
+    exceptions_mod.KeyFileUnusable = FakeKeyFileUnusable  # type: ignore[attr-defined]
     server_mod = types.ModuleType("maxim.console.server")
     server_mod.build_app = build_app  # type: ignore[attr-defined]
     server_mod.device_console_handoff = device_console_handoff  # type: ignore[attr-defined]
@@ -308,15 +307,18 @@ def install_fake_pymaxim(monkeypatch: pytest.MonkeyPatch) -> dict:
     tts_mod.VoiceProvisioner = VoiceProvisioner  # type: ignore[attr-defined]
     audio_mod = types.ModuleType("maxim.utils.audio")
     audio_mod.make_device_speak_sink = make_device_speak_sink  # type: ignore[attr-defined]
+    for name, fn in _device_player_functions().items():
+        setattr(audio_mod, name, fn)
     maxim_pkg = types.ModuleType("maxim")
     for name, mod in (
         ("maxim", maxim_pkg),
         ("maxim.console", console_pkg),
         ("maxim.console.server", server_mod),
+        ("maxim.exceptions", exceptions_mod),
         ("maxim.models", types.ModuleType("maxim.models")),
         ("maxim.models.audio", types.ModuleType("maxim.models.audio")),
         ("maxim.models.audio.tts", tts_mod),
-        ("maxim.utils", types.ModuleType("maxim.utils")),
+        ("maxim.utils", sys.modules["maxim.utils"]),  # keeps the autouse fixture's deadline
         ("maxim.utils.audio", audio_mod),
     ):
         monkeypatch.setitem(sys.modules, name, mod)
@@ -376,9 +378,6 @@ def test_an_unusable_token_file_is_presented_and_nothing_is_served(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     calls = install_fake_pymaxim(monkeypatch)
-    exceptions_mod = types.ModuleType("maxim.exceptions")
-    exceptions_mod.KeyFileUnusable = FakeKeyFileUnusable  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "maxim.exceptions", exceptions_mod)
     token_file = tmp_path / "console_token"
 
     def device_console_handoff(host: str, port: int = 8765) -> FakeHandoff:
@@ -399,10 +398,10 @@ def test_an_unusable_token_file_is_presented_and_nothing_is_served(
     assert calls["build_app"] == [] and calls["uvicorn"] == [] and calls["voice"] == []
 
 
-def test_on_pymaxim_1_3_3_a_handoff_error_is_not_mistaken_for_an_unusable_token(
+def test_a_handoff_error_is_not_mistaken_for_an_unusable_token(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    install_fake_pymaxim(monkeypatch)  # no maxim.exceptions: 1.3.3 has no KeyFileUnusable
+    install_fake_pymaxim(monkeypatch)
 
     def device_console_handoff(host: str, port: int = 8765) -> FakeHandoff:
         raise ValueError("not a connectable port")
@@ -551,39 +550,6 @@ def test_the_server_and_voice_stops_fit_their_shares(
     assert calls["voice_stop_timeout"] == VOICE_STOP_S
 
 
-def test_on_pymaxim_1_3_3_build_app_gets_no_stop_budget_and_the_join_stays_10_s(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    calls = install_fake_pymaxim(monkeypatch)
-    server_mod = sys.modules["maxim.console.server"]
-    newer = server_mod.build_app  # type: ignore[attr-defined]
-
-    def build_app_133(
-        ui_dist,
-        ui_source="none",
-        *,
-        extra_trusted_origins=(),
-        pairing_announcer=None,
-        pairing_ready=None,
-        health_monitor=False,
-    ):
-        return newer(
-            ui_dist,
-            ui_source,
-            extra_trusted_origins=extra_trusted_origins,
-            pairing_announcer=pairing_announcer,
-            pairing_ready=pairing_ready,
-            health_monitor=health_monitor,
-        )
-
-    server_mod.build_app = build_app_133  # type: ignore[attr-defined]
-    server = _default_serve(
-        BootstrapConfig(advertised_hosts=(MDNS_HOST,), ui_dist=tmp_path), FakeReachyMini()
-    )
-    assert calls["build_app"][0]["stop_budget_s"] is None  # never passed to 1.3.3
-    assert server._join_s == 10.0  # type: ignore[attr-defined]
-
-
 def test_a_refused_build_leaves_no_provisioner_thread_behind(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -658,7 +624,7 @@ def test_wrapped_run_turns_off_the_sdks_automatic_body_yaw() -> None:
     assert seen == [{"automatic_body_yaw": False}]
 
 
-#: The config paths pymaxim 1.3.3's schema defines that the bootstrap may read
+#: The config paths pymaxim's schema defines that the bootstrap may read
 #: (resolve_setting raises ConfigurationError for any other path).
 _SCHEMA_PATHS = {"cloud.enabled", "lanes.large.remote_url", "llm.profile", "llm.enabled"}
 
@@ -730,32 +696,16 @@ def _ordered_robot_and_app(order: list[str]) -> tuple[Any, MaximReachyApp]:
 
 
 def _stub_pymaxim_audio(monkeypatch: pytest.MonkeyPatch, **functions: Any) -> None:
-    for name in ("maxim", "maxim.utils"):
-        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
     audio = types.ModuleType("maxim.utils.audio")
     for name, fn in functions.items():
         setattr(audio, name, fn)
     monkeypatch.setitem(sys.modules, "maxim.utils.audio", audio)
 
 
-def test_on_pymaxim_1_3_3_the_wobbler_goes_off_before_the_player_starts(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # The fallback (no start_device_player): before start_playing() the SDK drops audio
-    # with only a warning, and start_playing() would start an existing wobbler, so the
-    # wobbler goes off FIRST. The player stops last, after the server.
-    _stub_pymaxim_audio(monkeypatch)  # 1.3.3's maxim.utils.audio: no player functions
-    order: list[str] = []
-    robot, app = _ordered_robot_and_app(order)
-    stop = threading.Event()
-    stop.set()
-    app.run(robot, stop)
-    assert order == ["disable_wobbling", "start_playing", "serve", "server.stop", "stop_playing"]
-
-
-def test_on_pymaxim_1_3_4_the_player_lifecycle_is_pymaxims(monkeypatch: pytest.MonkeyPatch) -> None:
-    # pymaxim's sink trusts only a start it recorded itself (#1435), so with 1.3.4 the
-    # bootstrap must go through start/stop_device_player and never touch the SDK player.
+def test_the_player_lifecycle_is_pymaxims(monkeypatch: pytest.MonkeyPatch) -> None:
+    # pymaxim's sink trusts only a start it recorded itself (#1435), so the bootstrap
+    # goes through start/stop_device_player and never touches the SDK player or the
+    # wobbler itself (the robot below records both: neither may appear).
     order: list[str] = []
     _stub_pymaxim_audio(
         monkeypatch,

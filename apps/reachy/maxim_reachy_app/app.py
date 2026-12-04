@@ -29,7 +29,6 @@ no sockets); the defaults import pymaxim lazily and fail with an install hint.
 
 from __future__ import annotations
 
-import inspect
 import logging
 import socket
 import threading
@@ -55,7 +54,7 @@ class MaximNotInstalledError(RuntimeError):
 
 
 class ConsoleTokenUnusableError(RuntimeError):
-    """The device's console token file exists but cannot be used (pymaxim >= 1.3.4, #1402).
+    """The device's console token file exists but cannot be used (pymaxim #1402).
 
     pymaxim refuses to overwrite it (that would silently log out every signed-in
     browser), so the console cannot start. This names what pymaxim found and how
@@ -75,15 +74,6 @@ class ConsoleTokenUnusableError(RuntimeError):
         super().__init__(message + ". Then restart the app.")
 
 
-def _key_file_unusable() -> tuple[type[BaseException], ...]:
-    """pymaxim's ``KeyFileUnusable``, or nothing to catch on 1.3.3 (which never raises it)."""
-    try:
-        from maxim.exceptions import KeyFileUnusable  # type: ignore[import-not-found]
-    except ImportError:
-        return ()
-    return (KeyFileUnusable,)
-
-
 logger = logging.getLogger(__name__)
 
 # ── the stop budget (pulse #67) ──────────────────────────────────────────────
@@ -96,10 +86,9 @@ logger = logging.getLogger(__name__)
 # own agent), then the voice provisioner; the reserve is for what runs after
 # (the player stop, ReachyMini's context exit, interpreter exit).
 #
-# Bounding the agent is safe only from pymaxim 1.3.4, which saves every store
-# BEFORE consolidating and consolidates only within the caller's deadline
-# (#1438): a short stop skips replay, never a save. 1.3.3 consolidates first,
-# so on 1.3.3 the agent's stop stays unbounded (detected by feature).
+# Bounding the agent is safe because pymaxim (>= 1.3.4, the robot extra's
+# floor) saves every store BEFORE consolidating and consolidates only within
+# the caller's deadline (#1438): a short stop skips replay, never a save.
 
 #: Pollen's SIGINT → SIGKILL window.
 DAEMON_KILL_S = 20.0
@@ -117,20 +106,13 @@ SERVER_JOIN_S = SERVER_GRACE_S + SERVER_STOP_BUDGET_S + 1.0
 VOICE_STOP_S = 1.0
 
 
-def _deadline_type() -> Any | None:
-    """pymaxim's ``Deadline`` (>= 1.3.4, with ``MaximHandle.stop(deadline=)``), else None (1.3.3)."""
+def _deadline_type() -> Any:
+    """pymaxim's ``Deadline``, which ``MaximHandle.stop(deadline=)`` takes."""
     try:
         from maxim.utils.deadline import Deadline  # type: ignore[import-not-found]
-    except ImportError:
-        return None
+    except ImportError as error:
+        raise MaximNotInstalledError() from error
     return Deadline
-
-
-def _accepts(fn: Callable[..., Any], name: str) -> bool:
-    try:
-        return name in inspect.signature(fn).parameters
-    except (TypeError, ValueError):
-        return False
 
 
 class _Server(Protocol):
@@ -260,6 +242,7 @@ def _default_serve(config: BootstrapConfig, reachy_mini: Any) -> _Server:
             build_app,
             device_console_handoff,
         )
+        from maxim.exceptions import KeyFileUnusable  # type: ignore[import-not-found]
         from maxim.models.audio.tts import VoiceProvisioner  # type: ignore[import-not-found]
         from maxim.utils.audio import make_device_speak_sink  # type: ignore[import-not-found]
     except ImportError as error:
@@ -267,11 +250,11 @@ def _default_serve(config: BootstrapConfig, reachy_mini: Any) -> _Server:
     hosts = advertised_hosts(config)
     # 1. Mint/reuse ~/.config/maxim/console_token BEFORE the first request
     #    (build_app reads it from disk per request; --rotate-token still bites).
-    #    pymaxim >= 1.3.4 refuses a token file it cannot read rather than
-    #    overwrite it (#1402); present that here, it is the owner's to fix.
+    #    pymaxim refuses a token file it cannot read rather than overwrite it
+    #    (#1402); present that here, it is the owner's to fix.
     try:
         handoff = device_console_handoff(host=hosts[0], port=config.port)
-    except _key_file_unusable() as error:
+    except KeyFileUnusable as error:
         raise ConsoleTokenUnusableError(error) from error
     # 2. Every name the LAN page is reached by must pass the Host/Origin guard.
     #    console.sandbox must be OFF on-device: build_app refuses the
@@ -291,10 +274,6 @@ def _default_serve(config: BootstrapConfig, reachy_mini: Any) -> _Server:
     voice = VoiceProvisioner()
     announcer = make_pairing_announcer(voice.engine, make_device_speak_sink(reachy_mini))
     ui_dist = config.ui_dist if config.ui_dist.is_dir() else None
-    # pymaxim >= 1.3.4: the console lifespan's stop fits its share of the budget.
-    bounded = (
-        {"stop_budget_s": SERVER_STOP_BUDGET_S} if _accepts(build_app, "stop_budget_s") else {}
-    )
     app = build_app(
         ui_dist,
         ui_source="packaged",
@@ -305,15 +284,15 @@ def _default_serve(config: BootstrapConfig, reachy_mini: Any) -> _Server:
         #    (contract 0.6.0) — `maxim serve` does this by default; build_app
         #    does not.
         health_monitor=True,
-        **bounded,
+        # 5. The console lifespan's stop of its own agent fits its share of the budget.
+        stop_budget_s=SERVER_STOP_BUDGET_S,
     )
     server = _UvicornThread(
         app,
         config.host,
         config.port,
         on_stop=lambda: voice.stop(timeout_s=VOICE_STOP_S),
-        # 1.3.3's lifespan drain is unbounded: keep its old 10 s join there.
-        join_s=SERVER_JOIN_S if bounded else 10.0,
+        join_s=SERVER_JOIN_S,
     )
     voice.start()  # only once the app exists: a failed build leaves no thread behind
     server.handoff_url = handoff.url
@@ -356,35 +335,19 @@ def _default_placement_resolvable() -> bool:
     )
 
 
-def _device_player() -> tuple[Callable[[Any], Any] | None, Callable[[Any], Any] | None]:
-    """pymaxim's speaker lifecycle (``start_device_player``/``stop_device_player``, 1.3.4+).
+def _device_player() -> tuple[Callable[[Any], Any], Callable[[Any], Any]]:
+    """pymaxim's speaker lifecycle: ``start_device_player`` / ``stop_device_player``.
 
-    (None, None) on pymaxim 1.3.3, or with no pymaxim at all, so the caller falls back
-    to the SDK calls.
+    pymaxim owns the order (wobbler off, THEN the player), so speech never moves the head.
     """
     try:
         from maxim.utils.audio import (  # type: ignore[import-not-found]
             start_device_player,
             stop_device_player,
         )
-    except ImportError:
-        return None, None
+    except ImportError as error:
+        raise MaximNotInstalledError() from error
     return start_device_player, stop_device_player
-
-
-def _start_sdk_player(reachy_mini: Any) -> None:
-    """The pymaxim 1.3.3 fallback, in pymaxim's order: wobbler off, THEN start the player.
-
-    ``start_playing()`` would start an existing SDK wobbler; turning it off first means
-    speech can never move the head. ``disable_wobbling()`` turns off both the SDK and
-    the daemon-side wobbler.
-    """
-    disable = getattr(reachy_mini, "disable_wobbling", None)
-    if disable is not None:
-        disable()
-    media = getattr(reachy_mini, "media", None)
-    if media is not None:
-        media.start_playing()
 
 
 class MaximReachyApp(ReachyMiniApp):
@@ -430,23 +393,18 @@ class MaximReachyApp(ReachyMiniApp):
         # the server. This bootstrap is the interim lifecycle owner until pymaxim's
         # embody() takes it over.
         start_player, stop_player = _device_player()
-        if start_player is not None:
-            # pymaxim >= 1.3.4: its sink trusts only a start it recorded itself.
-            # A False return is logged by pymaxim; the paste sign-in still works.
-            start_player(reachy_mini)
-        else:
-            _start_sdk_player(reachy_mini)  # pymaxim 1.3.3
+        deadline_type = _deadline_type()  # resolved before serving: no import in the stop path
+        # pymaxim's sink trusts only a start it recorded itself. A False return is
+        # logged by pymaxim; the paste sign-in still works.
+        start_player(reachy_mini)
         try:
-            self._serve_until_stopped(reachy_mini, stop_event)
+            self._serve_until_stopped(reachy_mini, stop_event, deadline_type)
         finally:
-            if stop_player is not None:
-                stop_player(reachy_mini)
-            else:
-                media = getattr(reachy_mini, "media", None)
-                if media is not None:
-                    media.stop_playing()
+            stop_player(reachy_mini)
 
-    def _serve_until_stopped(self, reachy_mini: Any, stop_event: threading.Event) -> None:
+    def _serve_until_stopped(
+        self, reachy_mini: Any, stop_event: threading.Event, deadline_type: Any
+    ) -> None:
         # the SDK handle feeds the pairing announcer's speaker
         server = self._serve(self.config, reachy_mini)
         # Best effort for an SDK that reads the instance: the signed-in ⚙️
@@ -464,8 +422,7 @@ class MaximReachyApp(ReachyMiniApp):
             stop_event.wait()
         finally:
             # The clock starts here: SIGINT is what unwinds the wait above.
-            deadline_type = _deadline_type()
-            stop_by = deadline_type.after(STOP_BUDGET_S) if deadline_type is not None else None
+            stop_by = deadline_type.after(STOP_BUDGET_S)
             try:
                 if handle is not None:
                     # THE session boundary. Full consolidation, never inferred
@@ -475,10 +432,7 @@ class MaximReachyApp(ReachyMiniApp):
                 server.stop()
 
     @staticmethod
-    def _stop_agent(handle: Any, stop_by: Any | None) -> None:
-        if stop_by is None:  # pymaxim 1.3.3: no deadline, and it consolidates before saving
-            handle.stop(consolidation="full")
-            return
+    def _stop_agent(handle: Any, stop_by: Any) -> None:
         # Everything after the agent keeps its share; the agent gets the rest.
         finished = handle.stop(
             consolidation="full",

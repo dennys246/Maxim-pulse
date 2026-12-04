@@ -27,6 +27,14 @@ test('runs are listed newest first; aborted runs stay behind a toggle', async ()
   expect(screen.getByText('aborted')).toBeInTheDocument()
 })
 
+test('an empty run list says what gets recorded, so a Talk-only device does not look broken', async () => {
+  const facade = new MockFacade()
+  facade.runs = []
+  renderWith(<LogsSurface />, facade)
+  expect(await screen.findByText(/No runs recorded yet\./)).toBeInTheDocument()
+  expect(screen.getByText(/Talk conversations are not/)).toBeInTheDocument()
+})
+
 test('opening a run shows its actions in order with the bridge credit and the surprise', async () => {
   renderWith(<LogsSurface />)
   const table = await screen.findByRole('table', { name: 'Past runs' })

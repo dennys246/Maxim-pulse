@@ -59,8 +59,14 @@ function RunList({ onOpen }: { onOpen: (sessionId: string) => void }) {
           {problem}
         </p>
       )}
+      {/* pymaxim records a run for each adventure or simulation (sim_reports); a Talk
+          turn is not a run (console/run_store.py, 1.3.4), so an empty list after a
+          conversation is expected — say so instead of looking broken. */}
       {shown.length === 0 && problem === null && (
-        <p className="text-sm text-fg-muted">No runs recorded yet.</p>
+        <p className="text-sm text-fg-muted">
+          No runs recorded yet. Adventures and simulations are recorded here; Talk conversations are
+          not.
+        </p>
       )}
       {shown.length > 0 && (
         <table className="w-full text-left text-sm" aria-label="Past runs">
