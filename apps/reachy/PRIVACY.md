@@ -11,36 +11,48 @@ that cannot be verified in code should be cut rather than softened.
 ## The short version
 
 Maxim runs **on your robot**. Its memory of you lives on the robot's own disk,
-in `~/.maxim/`, and is never uploaded anywhere by this app. Whether any of your
-words leave the robot depends on one choice you make during setup:
+in `~/.maxim/`; this app never syncs or backs it up anywhere. The thinking is
+done by a language model, usually on another machine, and what you type is sent
+there together with the context Maxim adds, which can include what it remembers
+of you. You choose where during setup:
 
-| Setup choice              | Where thinking happens                                          | What leaves the robot                                                                           |
-| ------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| **Private & free** (mesh) | A computer you own, on your network or over your own tunnel     | Your words go to **your** machine. Nothing goes to us or to a third party.                      |
-| **Cloud key**             | The cloud provider whose key you paste (e.g. Anthropic, OpenAI) | Your words are sent to **that provider**, under their privacy policy and their retention rules. |
+| Setup choice              | Where thinking happens                                          | What leaves the robot                                                                       |
+| ------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| **Private & free** (mesh) | A computer you own, on your network or over your own tunnel     | Your words and that context go to **your** machine. Nothing goes to us or to a third party. |
+| **Cloud key**             | The cloud provider whose key you paste (e.g. Anthropic, OpenAI) | Your words and that context go to **that provider**, under its privacy and retention rules. |
 
-There is no third option. Maxim has no servers of its own, no telemetry, no
-analytics, and no account.
+Those are the two choices setup offers. Maxim has no servers of its own, no
+telemetry, no analytics, and no account.
+
+One download happens whichever you choose: the first time the app starts, it
+fetches the voice it speaks with (about 63 MB) from Hugging Face. Hugging Face
+sees your network address, as with any download; nothing about you is sent.
 
 ## What the app can read
 
-- **Microphone** — while a session is running, to hear you.
-- **Camera** — for perception, if enabled by the behaviour you are running.
-- **The robot's own sensors** — motor and body state, used for movement.
+- **What you type** on the app's page.
+- **The robot's health** — processor, memory, disk and temperature, shown on the
+  page.
 
-Audio and video are processed to drive the conversation. This app does not
-record them to disk, and does not transmit raw audio or video off the robot.
-In cloud mode, what _is_ transmitted is the **text** derived from your speech,
-because that is what a language model needs to answer.
+**This version does not listen or look.** You talk to Maxim by typing. The app
+never reads the microphone or the camera, so it neither records nor sends audio
+or video. It uses the speaker, to say the sign-in code. When a later version
+listens or looks, this page has to change first.
 
 ## What is stored on the robot
 
-Everything Maxim remembers is under **`~/.maxim/`** on the robot:
+**`~/.maxim/`** holds what Maxim remembers:
 
 - episodic memories of your sessions (what happened, what you chose),
 - a model of you learned across sessions — the thing that makes it feel like it
   knows you,
-- configuration, including where it sends thinking work.
+- records of past runs, and the downloaded voice.
+
+**`~/.config/maxim/`** holds how it is set up:
+
+- configuration, including where it sends thinking work,
+- your leader's access key or your cloud provider key,
+- the console token that signs browsers in.
 
 **Your API key is never stored in plain text inside the config file.** Setup
 writes it to a separate mode-`0600` file and stores only a reference to that
@@ -48,14 +60,22 @@ path; pymaxim rejects inline plaintext keys at load time.
 
 ## Deleting what it knows
 
-Everything Maxim has learned lives in one directory on the robot. **Deleting
-`~/.maxim/` removes all of it** — memories, the model of you, the lot. There is
-no copy anywhere else, so nothing survives that deletion.
+Stop the app first, then delete the directories on the robot:
+
+- **`~/.maxim/`** — memories, the model of you, the lot.
+- **`~/.config/maxim/`** — your keys and the sign-in token. **Deleting only
+  `~/.maxim/` leaves these behind**, so delete both before you sell, lend or
+  return the robot. A provider key also stays valid until you revoke it with the
+  provider.
+
+This app keeps no other copy. It cannot delete what was already sent to the
+machine or provider that does the thinking; that is subject to their retention.
+The robot's own system log can also hold messages from the app.
 
 > **Not yet built:** in-app "forget everything" and "export what you know about
 > me" buttons are planned (reachy_mini_app.md, additions #5) but do not exist in
 > this build, and there is no memory-delete or memory-export verb on the app's
-> API. Until they ship, deleting the directory is the honest answer — do not
+> API. Until they ship, deleting the directories is the honest answer — do not
 > claim the buttons in a store listing.
 
 ## Two honest cautions
@@ -69,8 +89,12 @@ no copy anywhere else, so nothing survives that deletion.
 
    The Maxim page itself **does** require a sign-in token (it is what can run
    Maxim, read its memory of you, and change where it thinks). The token lives
-   only on the robot, in a mode-`0600` file, and is created the first time the
-   app starts.
+   on the robot, in a mode-`0600` file, and in each browser you sign in with. It
+   is created the first time the app starts.
+
+   The page uses plain `http://`, so the token and what you type cross your
+   network **unencrypted**. Someone able to watch traffic on that network could
+   read them, which is one more reason to keep the robot off shared networks.
 
    **How you sign in: the robot says a code out loud.** Press the button on the
    sign-in page and the robot speaks six digits; type them in within two
@@ -98,7 +122,7 @@ no copy anywhere else, so nothing survives that deletion.
 
 ## What this app never does
 
-- No account, no sign-in, no cloud sync of your memories.
+- No online account and no cloud sync of your memories.
 - No analytics, telemetry, crash reporting, or usage tracking.
 - No sending your data to the app's authors — there is nowhere for it to go.
 
