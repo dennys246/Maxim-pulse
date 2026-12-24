@@ -24,6 +24,8 @@ const BACKOFF_CAP_MS = 8_000
  * when idle (`_HEARTBEAT_INTERVAL_S`), so two missed beats plus slack.
  */
 const STALE_AFTER_MS = 35_000
+/** How often an open socket is checked for that silence while the tab stays visible. */
+const WATCHDOG_INTERVAL_MS = 5_000
 
 /**
  * Something that says "now is a good moment to check the connection": the tab
@@ -128,6 +130,7 @@ export class WsEventSource {
   private wakeSource: WakeSource
   private now: () => number
   private unwake: (() => void) | null = null
+  private watchdog: ReturnType<typeof setInterval> | null = null
   /** The current socket has opened (not merely been created). */
   private open = false
   private lastMessageAt = 0
@@ -167,9 +170,13 @@ export class WsEventSource {
   wake(): void {
     if (this.subscriberCount() === 0 || this.held) return
     if (this.ws != null && !this.open) return // a handshake is in flight
-    if (this.ws != null && this.now() - this.lastMessageAt <= STALE_AFTER_MS) return
+    if (this.ws != null && !this.isStale()) return
     this.teardown()
     this.ensureConnected()
+  }
+
+  private isStale(): boolean {
+    return this.now() - this.lastMessageAt > STALE_AFTER_MS
   }
 
   on(kind: string, handler: EventHandler): () => void {
@@ -214,6 +221,12 @@ export class WsEventSource {
 
   private ensureConnected(): void {
     this.unwake ??= this.wakeSource(() => this.wake())
+    // A robot that lost power or Wi-Fi sends no close event, and a tab that
+    // stays visible gets no wake signal: notice the silence ourselves. Only an
+    // OPEN socket is checked, so this never cuts a backoff short.
+    this.watchdog ??= setInterval(() => {
+      if (this.open && this.isStale()) this.wake()
+    }, WATCHDOG_INTERVAL_MS)
     if (this.ws != null || this.retryTimer != null) return
     this.stopped = false
     this.connect()
@@ -288,6 +301,8 @@ export class WsEventSource {
     this.hadOpened = false // a fresh subscriber starts a fresh stream, not a gap
     this.unwake?.()
     this.unwake = null
+    if (this.watchdog != null) clearInterval(this.watchdog)
+    this.watchdog = null
   }
 
   private teardown(): void {

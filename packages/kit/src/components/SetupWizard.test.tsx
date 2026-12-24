@@ -169,3 +169,11 @@ test('SETUP 501 renders as pending, not an error', async () => {
   expect(await screen.findByText(/isn’t available yet/)).toBeInTheDocument()
   expect(screen.queryByText(/Save failed/)).not.toBeInTheDocument()
 })
+
+test('cloud path: the spend cap says it is per session, not monthly', async () => {
+  renderWizard(new MockFacade())
+  await userEvent.click(screen.getByText(/connect a cloud key/i))
+  expect(screen.getByLabelText('Spend cap per session (USD)')).toHaveAccessibleDescription(
+    /Not a monthly limit/,
+  )
+})

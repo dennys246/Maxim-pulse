@@ -148,3 +148,19 @@ test('LocalStorageTokenStore persists under the fixed key and survives a throwin
     Reflect.deleteProperty(window, 'localStorage')
   }
 })
+
+test('a refused token never deletes a newer one another tab stored: it is adopted, once', () => {
+  const fresh = 'mxc_' + 'n'.repeat(43)
+  const store = new MemoryTokenStore() // shared, as localStorage is between tabs
+  store.set(TOKEN)
+  const staleTab = new AuthSession({ store, mode: 'bearer' })
+  new AuthSession({ store, mode: 'bearer' }).setToken(fresh) // the other tab signed in again
+
+  staleTab.reject()
+  expect(store.get()).toBe(fresh)
+  expect(staleTab.snapshot()).toMatchObject({ token: fresh, rejected: false })
+
+  staleTab.reject() // the adopted token is refused too: now it is a real rejection
+  expect(store.get()).toBeNull()
+  expect(staleTab.snapshot()).toMatchObject({ token: null, rejected: true })
+})

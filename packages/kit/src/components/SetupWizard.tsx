@@ -35,7 +35,7 @@ type SaveState =
   | { phase: 'unavailable'; detail: string }
   | { phase: 'error'; detail: string }
 
-const DEFAULT_MONTHLY_BUDGET_USD = 5
+const DEFAULT_SESSION_BUDGET_USD = 5
 
 export function SetupWizard({ onComplete }: SetupWizardProps) {
   const facade = useFacade()
@@ -51,7 +51,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
   // cloud form
   const [cloudModel, setCloudModel] = useState<ModelInfo | null>(null)
   const [cloudKey, setCloudKey] = useState('')
-  const [budget, setBudget] = useState(DEFAULT_MONTHLY_BUDGET_USD)
+  const [budget, setBudget] = useState(DEFAULT_SESSION_BUDGET_USD)
   const [cloudProbe, setCloudProbe] = useState<ProbeResult | null>(null)
 
   const finish = (setupResult: SetupResult) => {
@@ -213,16 +213,21 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
           }}
         />
         <label className="text-sm" htmlFor="setup-budget">
-          Monthly spend cap (USD)
+          Spend cap per session (USD)
         </label>
         <input
           id="setup-budget"
+          aria-describedby="setup-budget-help"
           type="number"
           min={0}
           className="w-24 rounded-panel border border-edge bg-bio px-2 py-1 text-sm text-fg"
           value={budget}
           onChange={(e) => setBudget(Number(e.target.value))}
         />
+        <p id="setup-budget-help" className="text-xs text-fg-muted">
+          Not a monthly limit: the count starts again with each new session. Set a monthly limit in
+          your provider&apos;s billing settings.
+        </p>
         {cloudModel !== null && cloudKey !== '' && (
           <ConnectionTest
             request={{
@@ -249,6 +254,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
                 provider: cloudModel!.backend,
                 profile: cloudModel!.name,
                 api_key: cloudKey,
+                // The contract's name; pymaxim stores it as `cloud.session_budget_usd`.
                 monthly_budget_usd: budget,
               }),
             )

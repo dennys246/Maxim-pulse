@@ -161,9 +161,20 @@ export class AuthSession {
    * The server refused the stored token. It is dead (rotated, or never
    * valid): drop it so no transport retries with it, and flag the refusal so
    * the login screen can say why.
+   *
+   * The store is shared between tabs. If another tab has signed in since, the
+   * stored token is not the refused one: adopt it instead of deleting it. A
+   * token is only ever adopted in place of a different, refused one, so this
+   * cannot loop on a dead credential.
    */
   reject(): void {
-    if (this.current.token === null) return
+    const refused = this.current.token
+    if (refused === null) return
+    const stored = this.store.get()
+    if (stored !== null && stored !== refused) {
+      this.update({ ...this.current, token: stored, rejected: false })
+      return
+    }
     this.store.clear()
     this.update({ ...this.current, token: null, rejected: true })
   }

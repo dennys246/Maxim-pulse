@@ -563,3 +563,60 @@ test('the browser wake source fires on becoming visible and on coming back onlin
     visibility.mockRestore()
   }
 })
+
+describe('the silence watchdog (a visible tab gets no wake signal)', () => {
+  const quietWake: WakeSource = () => () => {}
+
+  test('an open socket gone silent is replaced, and the reconnect counts as a gap', () => {
+    vi.useFakeTimers()
+    try {
+      const source = new WsEventSource({
+        resolveUrl: () => 'ws://t/ws',
+        wsFactory: fakeWsFactory,
+        wakeSource: quietWake,
+      })
+      let gaps = 0
+      source.onGap(() => (gaps += 1))
+      const off = source.on('*', () => {})
+      const first = FakeWs.instances[0]!
+      first.open()
+      vi.advanceTimersByTime(30_000)
+      first.receive(wireEvent('heartbeat', { tier: 'clean' }))
+      vi.advanceTimersByTime(30_000)
+      expect(FakeWs.instances).toHaveLength(1) // heard from 30 s ago: healthy
+      vi.advanceTimersByTime(15_000)
+      expect(first.closed).toBe(true)
+      expect(FakeWs.instances).toHaveLength(2)
+      FakeWs.instances[1]!.open()
+      expect(gaps).toBe(1)
+
+      off()
+      expect(vi.getTimerCount()).toBe(0) // the watchdog leaves with the last subscriber
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('it never cuts a reconnect backoff short', () => {
+    vi.useFakeTimers()
+    try {
+      const source = new WsEventSource({
+        resolveUrl: () => 'ws://t/ws',
+        wsFactory: fakeWsFactory,
+        wakeSource: quietWake,
+      })
+      source.on('*', () => {})
+      // The server stays down: 0.5 + 1 + 2 + 4 s, then every 8 s.
+      for (const delay of [500, 1_000, 2_000, 4_000, 8_000, 8_000, 8_000, 8_000]) {
+        const count = FakeWs.instances.length
+        FakeWs.instances[count - 1]!.drop()
+        vi.advanceTimersByTime(delay - 1)
+        expect(FakeWs.instances).toHaveLength(count)
+        vi.advanceTimersByTime(1)
+        expect(FakeWs.instances).toHaveLength(count + 1)
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
