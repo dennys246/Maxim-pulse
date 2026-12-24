@@ -54,6 +54,9 @@ export interface AuthGateProps {
   children: ReactNode
 }
 
+/** How often the sign-in screen re-asks whether the robot can speak a code yet. */
+const PAIRING_POLL_MS = 5_000
+
 type HelloFailure = { kind: 'unreachable' | 'legacy'; detail: string }
 
 /**
@@ -69,6 +72,9 @@ type HelloFailure = { kind: 'unreachable' | 'legacy'; detail: string }
  *      read BEFORE rendering the shell, so a token rotated since the last
  *      visit lands on the paste screen with the rotation hint instead of a
  *      shell full of 401s.
+ *      While that screen is up, /api/hello is asked again every few seconds: a
+ *      robot reports `pairing: "available"` only once its voice has spoken, which
+ *      can be after the page loaded.
  *   4. Any later 401 (or refused /ws handshake) drops the token via the
  *      session and this gate falls back to the paste screen — never a silent
  *      retry.
@@ -119,6 +125,28 @@ export function AuthGate({ children }: AuthGateProps) {
       alive = false
     }
   }, [facade, session, attempt])
+
+  const signingIn = hello?.auth === 'bearer' && token === null
+  useEffect(() => {
+    if (!signingIn) return
+    let alive = true
+    const timer = setInterval(() => {
+      facade
+        .hello()
+        .then((response) => {
+          if (!alive) return
+          session.setMode(response.auth)
+          setHello(response)
+        })
+        .catch(() => {
+          /* a missed poll keeps the form (and what was typed) on screen */
+        })
+    }, PAIRING_POLL_MS)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [facade, session, signingIn])
 
   const needsVerify = hello?.auth === 'bearer' && token !== null && verifiedToken !== token
   useEffect(() => {

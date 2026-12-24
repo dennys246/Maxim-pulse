@@ -28,23 +28,27 @@ const statusTone = { ok: 'text-ok', warn: 'text-warn', fail: 'text-err' } as con
 export function ConnectionTest({ request, onResult }: ConnectionTestProps) {
   const facade = useFacade()
   const [state, setState] = useState<TestState>({ phase: 'idle' })
-  const mounted = useRef(true)
+  // A result only counts for the values it tested. Editing the form while a test
+  // is running makes that test's answer about something else, so it is dropped.
+  const requestKey = JSON.stringify(request)
+  const run = useRef(0)
   useEffect(() => {
-    mounted.current = true
+    setState({ phase: 'idle' })
     return () => {
-      mounted.current = false
+      run.current += 1
     }
-  }, [])
+  }, [requestKey])
 
   const runTest = useCallback(async () => {
+    const mine = ++run.current
     setState({ phase: 'testing' })
     try {
       const result = await facade.probe(request)
-      if (!mounted.current) return
+      if (run.current !== mine) return
       setState({ phase: 'done', result })
       onResult?.(result)
     } catch (error) {
-      if (!mounted.current) return
+      if (run.current !== mine) return
       if (error instanceof FacadeError && error.status === 501) {
         setState({ phase: 'unavailable', detail: error.detail })
       } else {

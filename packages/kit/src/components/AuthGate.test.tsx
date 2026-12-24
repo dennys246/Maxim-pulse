@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { AuthSession, MemoryTokenStore } from '../facade/auth'
@@ -297,4 +297,35 @@ test('the token from a claim never reaches the DOM', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Sign in with this code' }))
   expect(await screen.findByText('the shell')).toBeInTheDocument()
   expect(container.innerHTML).not.toContain(facade.pairToken)
+})
+
+test('a sign-in page opened before the robot can speak gains the by-ear path without a reload', async () => {
+  vi.useFakeTimers()
+  try {
+    const facade = bearerFacade()
+    const hello = vi.spyOn(facade, 'hello')
+    const session = new AuthSession({ store: new MemoryTokenStore() })
+    renderGate(facade, session)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    const field = screen.getByLabelText('Console token')
+    fireEvent.change(field, { target: { value: 'mxc_half-typed' } })
+    expect(screen.queryByRole('button', { name: 'Have the robot say a code' })).toBeNull()
+
+    hello.mockRejectedValueOnce(new TypeError('Failed to fetch')) // one missed poll changes nothing
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+    expect(screen.getByLabelText('Console token')).toHaveValue('mxc_half-typed')
+
+    facade.greeting = { ...facade.greeting, pairing: 'available' }
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+    expect(screen.getByRole('button', { name: 'Have the robot say a code' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Console token')).toHaveValue('mxc_half-typed')
+
+    act(() => session.setToken(TOKEN))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    const calls = hello.mock.calls.length
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    expect(hello).toHaveBeenCalledTimes(calls) // signed in: the polling stops
+  } finally {
+    vi.useRealTimers()
+  }
 })
