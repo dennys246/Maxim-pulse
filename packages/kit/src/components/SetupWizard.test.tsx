@@ -177,3 +177,65 @@ test('cloud path: the spend cap says it is per session, not monthly', async () =
     /Not a monthly limit/,
   )
 })
+
+/** The cloud form with a model, a key and a passing test: only the spend cap decides Save. */
+async function renderReadyCloudForm() {
+  const facade = new MockFacade()
+  facade.models = { groups: { cloud: [cloudModel] } }
+  facade.probeResult = { status: 'ok', outcome: 'ok', message: 'key accepted' }
+  renderWizard(facade)
+  await userEvent.click(screen.getByText(/connect a cloud key/i))
+  await userEvent.click(await screen.findByText('claude-sonnet-5'))
+  await userEvent.type(screen.getByLabelText('API key'), 'sk-test')
+  await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+  await screen.findByText(/key accepted/)
+  return { facade, cap: screen.getByLabelText('Spend cap per session (USD)') }
+}
+
+const cloudSetupBody = (facade: MockFacade) =>
+  facade.requests.find((request) => request.endpoint === '/api/setup/cloud')?.body
+
+test('cloud path: an empty spend cap is left out of the request, never sent as 0 (#73)', async () => {
+  const { facade, cap } = await renderReadyCloudForm()
+  expect(cap).toHaveAccessibleDescription(/Leave this empty to keep the cap you already have/)
+  await userEvent.clear(cap)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByText(/Maxim is set up/)
+  expect(cloudSetupBody(facade)).toStrictEqual({
+    provider: 'anthropic',
+    profile: 'claude-sonnet-5',
+    api_key: 'sk-test',
+  })
+})
+
+test.each([
+  ['0', '0'],
+  ['0.00', '0.00'],
+  ['-1', '-1'],
+  ['abc', 'abc'],
+  ['2,50', '2,50'],
+  ['1e', '1e'],
+  ['400 digits', '9'.repeat(400)],
+])('cloud path: a spend cap of %s locks Save and says why (#73)', async (_name, typed) => {
+  const { cap } = await renderReadyCloudForm()
+  await userEvent.clear(cap)
+  await userEvent.click(cap)
+  await userEvent.paste(typed)
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(cap).toBeInvalid()
+  expect(screen.getByRole('alert')).toHaveTextContent(/amount above 0/)
+})
+
+test.each([
+  ['2.50', 2.5],
+  ['.5', 0.5],
+  [' 12 ', 12],
+])('cloud path: a spend cap of %s is sent as %d (#73)', async (typed, sent) => {
+  const { facade, cap } = await renderReadyCloudForm()
+  await userEvent.clear(cap)
+  await userEvent.type(cap, typed)
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByText(/Maxim is set up/)
+  expect(cloudSetupBody(facade)).toHaveProperty('monthly_budget_usd', sent)
+})

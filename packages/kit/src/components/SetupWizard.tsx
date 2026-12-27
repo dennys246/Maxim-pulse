@@ -35,7 +35,19 @@ type SaveState =
   | { phase: 'unavailable'; detail: string }
   | { phase: 'error'; detail: string }
 
-const DEFAULT_SESSION_BUDGET_USD = 5
+const DEFAULT_SESSION_BUDGET_USD = '5'
+
+/**
+ * The spend-cap field as a request value: `undefined` for an empty field (leave it out, so pymaxim
+ * keeps its cap), `null` for anything that is not an amount above 0. A 0 would mean "no cap" (#73).
+ */
+function parseSpendCap(text: string): number | undefined | null {
+  const trimmed = text.trim()
+  if (trimmed === '') return undefined
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(trimmed)) return null
+  const amount = Number(trimmed)
+  return amount > 0 && Number.isFinite(amount) ? amount : null
+}
 
 export function SetupWizard({ onComplete }: SetupWizardProps) {
   const facade = useFacade()
@@ -53,6 +65,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
   const [cloudKey, setCloudKey] = useState('')
   const [budget, setBudget] = useState(DEFAULT_SESSION_BUDGET_USD)
   const [cloudProbe, setCloudProbe] = useState<ProbeResult | null>(null)
+  const spendCap = parseSpendCap(budget)
 
   const finish = (setupResult: SetupResult) => {
     setResult(setupResult)
@@ -218,16 +231,24 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
         <input
           id="setup-budget"
           aria-describedby="setup-budget-help"
-          type="number"
-          min={0}
+          aria-invalid={spendCap === null}
+          // Not type="number": that reports text it cannot parse as '', the same as an empty field.
+          type="text"
+          inputMode="decimal"
           className="w-24 rounded-panel border border-edge bg-bio px-2 py-1 text-sm text-fg"
           value={budget}
-          onChange={(e) => setBudget(Number(e.target.value))}
+          onChange={(e) => setBudget(e.target.value)}
         />
         <p id="setup-budget-help" className="text-xs text-fg-muted">
           Not a monthly limit: the count starts again with each new session. Set a monthly limit in
-          your provider&apos;s billing settings.
+          your provider&apos;s billing settings. Leave this empty to keep the cap you already have,
+          or $5 if you never set one.
         </p>
+        {spendCap === null && (
+          <p role="alert" className="text-xs text-err">
+            Enter an amount above 0, such as 5 or 2.50, or leave it empty.
+          </p>
+        )}
         {cloudModel !== null && cloudKey !== '' && (
           <ConnectionTest
             request={{
@@ -245,9 +266,14 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
           disabled={
             cloudModel === null ||
             cloudKey === '' ||
+            spendCap === null ||
             (cloudProbe?.status !== 'ok' && cloudProbe?.status !== 'warn')
           }
-          disabledHint="Pick a model, paste your key, and test it — Save unlocks on a passing test."
+          disabledHint={
+            spendCap === null
+              ? 'Fix the spend cap to save.'
+              : 'Pick a model, paste your key, and test it — Save unlocks on a passing test.'
+          }
           onSave={() =>
             void runSave(() =>
               facade.setupCloud({
@@ -255,7 +281,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
                 profile: cloudModel!.name,
                 api_key: cloudKey,
                 // The contract's name; pymaxim stores it as `cloud.session_budget_usd`.
-                monthly_budget_usd: budget,
+                ...(spendCap != null && { monthly_budget_usd: spendCap }),
               }),
             )
           }
