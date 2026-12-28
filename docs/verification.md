@@ -15,6 +15,11 @@ pnpm --filter @maxim/reachy-ui build # builds the Reachy UI only; it does not ru
 `pnpm live` does all of it in a throwaway tree, with both consoles signed in. The bootstrap's own
 tests, against a fake SDK, are `python -m pytest apps/reachy -q`.
 
+## Vitest and `localStorage`
+
+Node's own `localStorage` global shadows jsdom's. A test that needs storage stubs `window.localStorage`,
+as `packages/kit/src/facade/auth.test.ts` does.
+
 ## The token flow (contract 0.4.0)
 
 `pnpm e2e` covers this in a real browser. The reference semantics are pymaxim's

@@ -53,6 +53,14 @@ It prints one verdict:
 - `REJECTED`: at least one step failed.
 - `INCOMPLETE`: a step was skipped, for example robot without Docker.
 
+Run it from a checkout where `pnpm install` has been run, or the browser steps fail with
+`ERR_MODULE_NOT_FOUND`.
+
+If pymaxim has no candidate wheel yet, build one in a throwaway worktree of its `main`:
+1. `scripts/vendor_console_ui.py --from-pin`, then `--verify-pin`.
+2. Stamp a local pre-release version in `pyproject.toml` and `src/maxim/__init__.py`. Never commit it.
+3. `python -I -m build --wheel`.
+
 The steps:
 - `vendor`: the wheel vendors the newest stable pulse tag for its contract, built clean.
 - `e2e`: this checkout's build in Chrome (59 checks: shell, logs, pairing, auth), Python 3.12.

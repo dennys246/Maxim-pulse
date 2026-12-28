@@ -34,7 +34,10 @@ No reimplemented agent logic, no direct bio-stack access, no hand-written config
 - **This repo is public.** Never commit credentials, hostnames, IPs, usernames, machine paths,
   unreleased plans or security handling.
 - **Parallel sessions, from any provider, use worktrees:** each in its own `git worktree`, with
-  absolute paths. `~/.maxim/` is shared by all of them, so never run two live agents at once.
+  absolute paths. `~/.maxim/` is shared by all of them, so never run two live agents at once. A fresh
+  worktree needs its own `pnpm install`.
+- **Stop only what you started,** by PID or by a path unique to it. Never `pkill -f` a shared pattern:
+  other sessions' runs match it.
 - **Never run a mesh leader and a live agent on the same machine** (pymaxim's Exp 37 cascade).
 - **Read the Reachy traps below before touching motion or sensors.**
 
@@ -69,7 +72,10 @@ These run a real pymaxim in a throwaway venv and HOME, so they need network acce
 
 - A pin bump does not merge on a red smoke. CI runs the smoke when the pin line moves, not for a
   bootstrap-only change: run that one yourself. GitHub does not enforce this.
-- `pnpm live --agent` copies your real LLM routing and keys into the throwaway HOME.
+- **Ask the owner before each `pnpm live --agent` run.** It copies their real LLM routing and keys into
+  the throwaway HOME, and its turns can cost money.
+- Never fire `POST /api/run` from a smoke test: against a normal backend it starts a real agent on the
+  shared `~/.maxim/`.
 
 **Tests stay offline.** No unit or component test may use a real robot, a real LLM or a live
 `maxim serve`: mock the facade client, and use a fake Reachy SDK (the real `ReachyMini()` blocks
@@ -113,7 +119,8 @@ newer backend declares `requires: [seam]` and shows its `missing` text when the 
 
 **Two renderers, one event model.** The kit consumes the same `sim_log` / `observe` / `api.on()`
 stream as pymaxim's terminal `MaximDisplay`. Port that display's information architecture, not its
-Rich code.
+Rich code. Key panels off the stream's own `kind`, `tier` and channel; never invent event kinds in the
+UI. An event may open a panel, but never one the user closed.
 
 **Stack:** React 19, Vite 6, Tailwind 4 and the kit's own primitives (`packages/kit/src/design`).
 Graphs use `@xyflow/react`, behind `@maxim/kit/viz`.
@@ -127,7 +134,8 @@ out or fill the SD card. The Reachy UI imports only the root `@maxim/kit` entry,
 ### The contract
 
 - `packages/kit/openapi.json` mirrors pymaxim's file byte for byte. After a re-sync, regenerate with
-  `pnpm --filter @maxim/kit gen:facade`. Never hand-write wire shapes.
+  `pnpm --filter @maxim/kit gen:facade`. Never hand-write wire shapes. Re-sync promptly even for an
+  additive bump: the version check is an exact match, so an older bundle shows the mismatch banner.
 - **Untyped `data` dicts are a contract the openapi diff cannot see.** Health samples and stall
   records are free-form. Read each kind through one named accessor (`summarize`, `stallLine` in
   `packages/kit/src/components/logs/HealthViews.tsx`), tested against a record in the producer's real
@@ -198,6 +206,8 @@ Authority: `docs/embodiment/reachy_mini/` in pymaxim, plus Pollen's docs.
 
 - **No band-aid fixes.** Fix the root cause, not the symptom (a swallowed exception, a special case, a
   flag around broken behaviour). If the fix belongs in pymaxim, say so and do it there.
+- **A readiness flag proves the capability, not a step towards it.** Pairing once reported ready when
+  the voice had loaded but could not speak.
 - **Before building a mechanism here, ask:** is it presentation, or logic that belongs in pymaxim?
 - **Two-lens review before merge, on the diff as it merges.** Use a different reader, not a more
   careful one. Review again if the branch keeps growing.
