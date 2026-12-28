@@ -42,7 +42,7 @@ export default tseslint.config(
     },
   },
   {
-    // The code-split boundary (AGENTS.md § Repo conventions): heavy dashboard viz must
+    // The code-split boundary (AGENTS.md § Code-split): heavy dashboard viz must
     // never enter the Reachy on-device bundle. `pnpm size:reachy` is the build-time
     // backstop; this catches the mistake in the editor. Kit source (minus viz itself)
     // is covered too — the lean entry must never reach the heavy deps.

@@ -73,6 +73,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      # One instruction file for every coding agent (AGENTS.md), small enough to load whole.
+      - run: python scripts/check_agent_docs.py
       - run: pip install ruff pytest setuptools
       - run: ruff check apps/reachy scripts e2e
       - run: ruff format --check apps/reachy scripts e2e

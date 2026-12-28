@@ -19,7 +19,7 @@ import { Gated, type SeamRequirement } from '../shell/gating'
  * subsystems / tier), never kinds invented UI-side.
  *
  * No drag/grid dependency by design: a library here would enter the lean kit
- * entry and thus the Reachy on-device bundle (AGENTS.md § code-split).
+ * entry and thus the Reachy on-device bundle (AGENTS.md § Code-split).
  */
 export interface PanelSpec extends SeamRequirement {
   id: string

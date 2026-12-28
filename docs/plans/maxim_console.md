@@ -116,5 +116,5 @@ A new localhost web server (FastAPI or stdlib) that (a) serves the kit's static 
 ## References
 
 - Layer 1: [reachy_app_maxim_seams.md](reachy_app_maxim_seams.md) · `api.py` facades ([api.py](../../src/maxim/api.py))
-- Layer 3 shells: [reachy_mini_app.md](reachy_mini_app.md) · [reachy_dm_app.md](reachy_dm_app.md) · repo-root [AGENTS.md](../../AGENTS.md) / [CLAUDE.md](../../CLAUDE.md)
+- Layer 3 shells: [reachy_mini_app.md](reachy_mini_app.md) · [reachy_dm_app.md](reachy_dm_app.md) · repo-root [AGENTS.md](../../AGENTS.md)
 - Precedent: leader-proxy admin endpoints ([leader_proxy.py](../../src/maxim/runtime/leader_proxy.py)) · Rich terminal surface ([interactive/display.py](../../src/maxim/interactive/display.py)) — the console is its web sibling

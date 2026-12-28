@@ -19,7 +19,7 @@ vendored maxim-ui.json against pulse's own tags:
 tags (v0.5.0-rc.1) are never what a release should vendor, and tag creation
 order is not version order (a v0.4.2 hotfix can be tagged after v0.5.0).
 
-Run it after every pymaxim release (CLAUDE.md § Versioning). Stdlib only; needs
+Run it after every pymaxim release (AGENTS.md § Versioning). Stdlib only; needs
 pulse's tags locally (`git fetch --tags`) and network access to PyPI.
 """
 

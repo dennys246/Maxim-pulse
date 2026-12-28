@@ -1,161 +1,229 @@
 # AGENTS.md — maxim-pulse
 
-Durable architecture + development standards for the **Maxim UI monorepo**. Tool-agnostic;
-Claude Code also reads `CLAUDE.md` (operational checks + commands, which points here for the rest).
+The one instruction file for every coding agent and contributor, whatever the provider. Paths are
+relative to the repo root. CI keeps this file small because some tools cut long files without saying
+so. Its last line is an end marker: if you cannot see one, read the rest from disk before you start.
 
-Seeded from the Maxim project's conventions. It carries the _principles_, not Maxim's
-2,000-line invariant ledger — this repo is a **presentation layer**, and keeping it thin (all
-logic in pymaxim) is the point.
+`maxim-pulse` is the **face of Maxim**: a React + TypeScript monorepo (Vite) that builds two targets
+over one shared UI kit.
 
----
+- **Maxim Console**: a localhost dashboard, served by pymaxim's `maxim serve`, to configure, run and
+  observe Maxim.
+- **Reachy app**: the same kit packaged as a Pollen
+  [`ReachyMiniApp`](https://huggingface.co/docs/reachy_mini/SDK/apps), running on-device on a Reachy
+  Mini. Flagship experience: **Adventure** (the voice DM).
 
-## What this repo is
-
-`maxim-pulse` — the **face of Maxim**. One **React + TypeScript monorepo** (Vite) producing
-**two build targets** over a **shared UI kit**:
-
-- **Maxim Console** — a general **localhost** dashboard (launched via pymaxim's `maxim serve`)
-  to configure, run, and observe Maxim: headless chat, simulations, DM campaigns, config,
-  diagnostics, and the live bio-stack.
-- **Reachy app** — the **same kit** packaged as a Pollen [`ReachyMiniApp`](https://huggingface.co/docs/reachy_mini/SDK/apps),
-  published to a Hugging Face Space, running **on-device** on a Reachy Mini. Flagship
-  experience: **Adventure** (the voice DM).
-
-Both compose the shared kit; both are **presentation over pymaxim**.
-
-**Product thesis:** Maxim learns you across sessions without fine-tuning, persisted in
-`~/.maxim/`. The Console makes all of Maxim legible; the Reachy app is that made embodied.
-
-## The three-layer architecture — know which layer you're in
-
-- **Layer 1 — pymaxim facades + seams** (`api.py`, `maxim serve`, and the seams `SETUP` /
-  `PROBE` / `RECALL` / `HANDLE`). **NOT in this repo** — called over HTTP/WS.
-- **Layer 2 — the shared UI kit** (this repo): SetupWizard, ConnectionTest, ModelPicker,
-  SpendControls, StatusChip, MemoryView, **RunSurface**, EventClient, DesignSystem.
-- **Layer 3 — the two shells** (this repo): Console + Reachy.
-
-**The load-bearing rule:** every kit component takes its data through a **Layer-1 facade/seam**,
-never a shell-specific prop or back-channel. That is what lets both shells share components and
-lets the full dashboard be _composition_, not a rewrite.
+**Product thesis:** Maxim learns you across sessions without fine-tuning, persisted in `~/.maxim/`.
+The Console makes that legible; the Reachy app makes it embodied.
 
 ## The cardinal rule: this repo is presentation-only
 
-The UI is **glue over pymaxim**. All logic — cognition loop, LLM routing, mesh, persistence,
-memory — lives in pymaxim behind `api.py` / `maxim serve`.
+All logic (cognition loop, LLM routing, mesh, persistence, memory) lives in pymaxim, behind `api.py`
+and `maxim serve`.
 
-> **When something is hard here, fix it in pymaxim behind a facade/seam — not with a workaround
-> in the UI.** A new `api.py` verb, a `maxim serve` endpoint, a seam parameter. If this repo
-> grows business logic, that's the signal a pymaxim API has a gap. Front-gate applied outward.
+> **When something is hard here, fix it in pymaxim behind a facade or seam, not with a workaround in
+> the UI.** If this repo grows business logic, a pymaxim API has a gap. Say so, and fix it there.
 
-Concretely: no reimplemented agent logic, no direct bio-stack poking, no bespoke config writing
-— go through the facades.
+No reimplemented agent logic, no direct bio-stack access, no hand-written config.
 
-## The stack
+## Safety and workflow
 
-React + TypeScript, **Vite**, monorepo with two build targets + a shared kit package. Backend
-is pymaxim's **FastAPI `maxim serve`** (JSON + WebSocket) — this repo _talks to it_, never
-reimplements it. Visualization: **react-flow** (NAc/EC/provenance graphs) + **visx/nivo**
-(telemetry) on a **shadcn/ui** (Radix + Tailwind) or **Mantine** base. The Reachy target adds a
-thin **Python `ReachyMiniApp` bootstrap** that builds the embodied agent and serves the built
-bundle — so the repo is lightly polyglot (mostly TS, a small Python entry for the Reachy target).
+- **Commit or push only when asked.** Branch first if you are on the default branch. Commits carry a
+  `Co-Authored-By` trailer naming the agent that wrote them; PR bodies carry your tool's footer, if
+  it has one.
+- **This repo is public.** Never commit credentials, hostnames, IPs, usernames, machine paths,
+  unreleased plans or security handling.
+- **Parallel sessions, from any provider, use worktrees:** each in its own `git worktree`, with
+  absolute paths. `~/.maxim/` is shared by all of them, so never run two live agents at once.
+- **Never run a mesh leader and a live agent on the same machine** (pymaxim's Exp 37 cascade).
+- **Read the Reachy traps below before touching motion or sensors.**
 
-## Topology you're building on (pymaxim mental model)
+## Required checks
 
-- **Peer / leader mesh.** A node is `leader` (hosts the big LLM), `peer` (routes heavy work to
-  a leader), or `solo`. An **on-device Reachy is a peer** (its Pi can't host a large model); the
-  **Console** typically runs on the user's own machine/leader. The SetupWizard writes the choice.
-- **Lane placement = where work runs.** Tiers (`large`/`medium`/`small`) = _what the work needs_;
-  placement (`LOCAL`/`CLOUD`/`PEER`) = _where it runs_. SetupWizard writes
-  `config.json::lanes.large.placement`. Three destinations, **only one is cloud**: peer→leader
-  on LAN, peer→leader over tunnel, or a cloud provider.
-- **`config.json` is the operator-config layer.** Written only through pymaxim's
-  `config_writer` (via the `SETUP` seam); keys are **file/keyring refs**, never inline plaintext.
-  The UI calls the seam — it never hand-rolls JSON.
-- **The bio-stack is the memory.** `~/.maxim/` holds it; session-end consolidation +
-  `save_cerebellum()` make it durable. This _is_ "remembers you." The `RECALL` seam reads it.
-- **The agentic runtime is the loop** (`HANDLE` seam), with **embodied** (Reachy) and
-  **headless** (Console) flavors — same interface, different constructor. `RunSurface` drives a
-  `HANDLE`, not "a robot."
+Run these before calling a task done. They are offline, and CI runs them on every PR.
+
+```bash
+pnpm --filter @maxim/kit gen:facade:check   # generated client matches packages/kit/openapi.json
+pnpm lint
+pnpm format:check       # `pnpm format` REWRITES files; use it to fix, not to check
+pnpm typecheck
+pnpm test               # vitest: kit, console and Reachy UI
+pnpm build              # both targets
+pnpm size:reachy        # needs a build; no heavy viz and under the gzip budget
+python3 scripts/check_agent_docs.py         # this file and the guidance links
+
+# If any Python changed (needs ruff, pytest and setuptools, e.g. in a venv):
+ruff check apps/reachy scripts e2e
+ruff format --check apps/reachy scripts e2e
+python -m pytest apps/reachy scripts/tests -q
+```
+
+These run a real pymaxim in a throwaway venv and HOME, so they need network access:
+
+| When                                                      | Run                                                      |
+| --------------------------------------------------------- | -------------------------------------------------------- |
+| The robot extra's pymaxim pin moved, or the bootstrap did | `scripts/smoke-reachy-release.sh [version]`              |
+| A UI flow, the contract mirror or the shell changed       | `pnpm e2e [version]`                                     |
+| You want to see it running, or are reviewing a PR         | `pnpm live [--pymaxim <version or wheel>] [--with <PR>]` |
+| A pulse or pymaxim release                                | [release checklist](docs/release-checklist.md)           |
+
+- A pin bump does not merge on a red smoke. CI runs the smoke when the pin line moves, not for a
+  bootstrap-only change: run that one yourself. GitHub does not enforce this.
+- `pnpm live --agent` copies your real LLM routing and keys into the throwaway HOME.
+
+**Tests stay offline.** No unit or component test may use a real robot, a real LLM or a live
+`maxim serve`: mock the facade client, and use a fake Reachy SDK (the real `ReachyMini()` blocks
+without hardware). Only the scripts in the table above start a real server.
+
+**Fakes prove wiring; only real releases prove compatibility.** Every fake passed while pymaxim
+1.3.2 could not speak a pairing code. Verify a claim about a pymaxim release with the smoke or a run
+against that release. Never patch around a defect these find (installing a missing dependency,
+skipping a check): the failure is the finding, so report it to pymaxim.
+
+## Read first, by area
+
+| Touching                                                   | Read                                           |
+| ---------------------------------------------------------- | ---------------------------------------------- |
+| Sign-in, pairing, setup, the Reachy bootstrap, session end | [verification](docs/verification.md)           |
+| Releases, tags, pins                                       | [release checklist](docs/release-checklist.md) |
+| Running anything on a real robot                           | [robot scripts](scripts/robot/README.md)       |
+| Logs, run history, health                                  | [log explorer](docs/plans/log_explorer.md)     |
+| Bundles, stamps, vendoring                                 | [README](README.md)                            |
+| A coded name (`CC3`, `NAc`, `Exp 42`)                      | [glossary](docs/plans/glossary.md)             |
+
+## Architecture
+
+**Three layers.** Know which one you are in.
+
+1. **pymaxim facades and seams** (`api.py`, `maxim serve`; `SETUP`, `PROBE`, `RECALL`, `HANDLE`).
+   Not in this repo; called over HTTP and WebSocket.
+2. **The shared kit**, `packages/kit`: the shell (`ConsoleApp`, `bootConsole`: auth, providers, top
+   bar, chat, rails, drawers), panels, setup, logs, and the typed facade client.
+3. **The two shells**: `apps/console`, and `apps/reachy` (`ui/` plus the thin Python bootstrap in
+   `maxim_reachy_app/`).
+
+**The load-bearing rule:** every kit component takes its data through a Layer 1 facade or seam, never
+a shell-specific prop or back-channel. That is what lets both shells share components.
+
+**One console, many devices.** A device is a `DeviceProfile` in its app
+(`apps/console/src/profile.tsx`, `apps/reachy/ui/src/profile.tsx`): panels, stream filter, rails,
+actions, links, drawers. Fix shell behaviour once in the kit, never per app. A surface that needs a
+newer backend declares `requires: [seam]` and shows its `missing` text when the seam is absent
+(strict `hasSeam`), never a blank panel. A new device is a new profile, build config and size budget.
+
+**Two renderers, one event model.** The kit consumes the same `sim_log` / `observe` / `api.on()`
+stream as pymaxim's terminal `MaximDisplay`. Port that display's information architecture, not its
+Rich code.
+
+**Stack:** React 19, Vite 6, Tailwind 4 and the kit's own primitives (`packages/kit/src/design`).
+Graphs use `@xyflow/react`, behind `@maxim/kit/viz`.
+
+### Code-split
+
+Heavy visualization never enters the Reachy on-device bundle, so a one-click install does not time
+out or fill the SD card. The Reachy UI imports only the root `@maxim/kit` entry, never
+`@maxim/kit/viz`. ESLint and `pnpm size:reachy` enforce it.
+
+### The contract
+
+- `packages/kit/openapi.json` mirrors pymaxim's file byte for byte. After a re-sync, regenerate with
+  `pnpm --filter @maxim/kit gen:facade`. Never hand-write wire shapes.
+- **Untyped `data` dicts are a contract the openapi diff cannot see.** Health samples and stall
+  records are free-form. Read each kind through one named accessor (`summarize`, `stallLine` in
+  `packages/kit/src/components/logs/HealthViews.tsx`), tested against a record in the producer's real
+  shape. When an openapi diff touches such a record's description, read the producer's code before
+  re-syncing: pymaxim #1279 renamed `idle_s` behind a description-only diff.
+- Every app's `build` stamps `dist/maxim-ui.json`, which pymaxim checks. Do not bypass it.
+
+### Auth and network
+
+- **Bearer auth is always on:** `/api/*`, `/docs`, `/openapi.json` and `/ws` refuse without the
+  console token (HTTP with 401, `/ws` by closing). The tokenless exceptions are `GET /api/hello` and
+  the spoken-code `/api/pair/request` and `/api/pair/claim`, which only a device deployment arms.
+  `auth: "none"` means sandbox: no login screen.
+- The kit's `AuthSession` and `AuthGate` own the flow. A stored token can be refused at any time
+  (rotation). That is auth state (`AuthError`), not a generic error.
+- **Loopback bind.** Desktop `maxim serve` binds `127.0.0.1`, never `0.0.0.0`; remote reach is only a
+  TLS proxy plus a paired, scoped device. A **device console** (the Reachy app) binds its LAN under
+  A9, behind Host/Origin allowlists and bearer auth; its trust boundary is Pollen's dashboard. A
+  hosted console is a non-goal.
+  ([A9](https://github.com/dennys246/Maxim/blob/main/docs/plans/deferred/console_tunnel_hardening.md),
+  [PD2](https://github.com/dennys246/Maxim/blob/main/docs/plans/deferred/phone_device.md))
+
+### The pymaxim model behind the UI
+
+- **Mesh:** a node is a `leader` (hosts the big LLM), a `peer` (routes heavy work to a leader) or
+  `solo`. An on-device Reachy is a peer.
+- **Lanes:** tiers (`large`, `medium`, `small`) say what the work needs; placement says where it runs.
+  The destinations are a leader on the LAN, a leader over a tunnel, or a cloud provider.
+- **Config** is `~/.config/maxim/config.json`, written only through the `SETUP` seam. Keys are file or
+  keyring refs, never inline. Mesh setup writes `role`, `lanes.large.remote_url` and a key ref; cloud
+  setup writes `lanes.large.placement` and `cloud.*`. Never read `lanes.large.placement` through
+  `resolve_setting()`: it raises, and that took the app down on a real robot. pymaxim's
+  `placement_resolvable()` answers "is an LLM configured?".
+- **Memory** is the bio-stack in `~/.maxim/`; the `RECALL` seam reads it.
+- **`HANDLE`** is the agent loop, embodied or headless, behind one interface.
 
 ## Execution flows
 
-**Console (`maxim serve`, localhost):**
+**Console:** `maxim serve` serves the bundle plus a JSON and WebSocket API over `api.py`. `mode="sim"`
+runs still return 501.
 
-```
-maxim serve (pymaxim, binds 127.0.0.1)
-  → serves the Console bundle + a JSON/WS API mapping 1:1 to api.py verbs
-  → user configures (SetupWizard) / runs (RunSurface) / observes (EventClient) Maxim
-```
+**Reachy app:** the dashboard starts `ReachyMiniApp.run(stop_event)`, which serves the bundle and,
+once an LLM is configured, builds the embodied agent (`HANDLE`). Without one it serves setup only.
+Talk reaches pymaxim's own body-less `console_agent`, not that handle.
 
-**Reachy app (on-device, HF Space):**
+**The stop path is load-bearing.** A dashboard stop is a session boundary: it asks for **full**
+consolidation, or "remembers you" silently stops being true. Pollen kills the app 20 s after the stop,
+so everything shares one budget (`STOP_BUDGET_S` in `apps/reachy/maxim_reachy_app/app.py`). pymaxim
+saves every store first and consolidates only within the deadline: a short stop may skip
+consolidation, never a save.
 
-```
-one-click install from the robot dashboard
-  → ReachyMiniApp.run(stop_event): build embodied agent (HANDLE) + serve the Reachy bundle
-  → stop_event (dashboard stop = SESSION BOUNDARY): FULL session-end consolidation +
-    save_cerebellum()  → cross-session memory persisted in ~/.maxim/
-```
+## Reachy traps
 
-**The stop path is load-bearing.** Every stop must be a clean full session-end or the
-cross-session claim silently doesn't hold (the lightweight sim path is wrong for a long robot
-session — see the `consolidation` choice in the HANDLE seam).
+Authority: `docs/embodiment/reachy_mini/` in pymaxim, plus Pollen's docs.
 
-## Development standards (carried forward from Maxim)
-
-- **No band-aid fixes.** Root cause vs symptom-hiding (swallowed exception, special case, flag
-  toggling around broken behavior). If the real fix belongs in pymaxim, say so and do it there.
-- **Front-gate scope pressure.** Before building a mechanism here, ask: _presentation, or logic
-  that belongs in pymaxim?_ Default: it rides a facade.
-- **Presentation-only discipline.** Components bind to Layer-1 facades/seams, never back-channels.
-- **Two-lens review before merge, on the diff as it merges.** A _different_ reader, not a more
-  careful one; re-run if the branch keeps growing.
-- **Verify actuation before theorizing about a sensor.** A wrong actuation assumption is
-  indistinguishable from a broken sensor. Read the vendor's docs before reverse-engineering
-  kinematics. (Cost the Maxim project a full session on Reachy — see the head-frame trap.)
-- **Prefer config over new env vars** (pymaxim side): tunables go in `config.json` via
-  `resolve_setting`, not new `MAXIM_*` vars.
-- **Dormancy over deletion.** A mechanism that doesn't earn its keep is marked dormant, not
-  deleted — pymaxim is intimately wired; whim-deletion cascades.
-- **Bio-naming is load-bearing.** Never rename pymaxim's bio-system classes (Hippocampus, NAc,
-  ATL, EC, SCN).
-
-## Reachy hardware traps (Reachy shell only — read before touching motion/sensors)
-
-Authority: `docs/embodiment/reachy_mini/` in pymaxim + Pollen's docs. The two that cost sessions:
-
-- **Transport pivot at SDK 1.5.0.** Control is WebSocket `ws://<host>:8000/ws/sdk`, liveness
-  `GET /api/daemon/status`, network DoA `GET /api/state/doa`. Client and daemon **must match**
-  across the pivot — version-match after any reflash. Never re-introduce zenoh `:7447`. pymaxim
-  pins `reachy-mini[gstreamer]>=1.8.3,<2.0`.
+- **Transport is WebSocket** (`ws://<host>:8000/ws/sdk`) since SDK 1.5.0. Never bring back zenoh.
+  Client and daemon versions must match, so re-check after any reflash.
 - **Head pose is WORLD-frame and sits above `body_yaw`.** `goto_target(body_yaw=X, head=None)`
-  _counter-rotates_ the head, so head-mounted mics/camera **don't turn with the body**. Route
-  motion through pymaxim's `ReachyMiniController` (which encodes the fix) — don't hand-roll
-  `goto_target`. This faked a phantom "slow DoA sensor" pathology through six wrong hypotheses.
-- **Torque is a separate gate.** Motors boot disabled; motion silently no-ops (reads still work)
-  until `enable_motors()` runs. The controller's `wake_up()` handles it.
+  counter-rotates the head, so its microphones and camera do not turn with the body. Route motion
+  through pymaxim's `ReachyMiniController`; never call `goto_target` yourself. This faked a "slow
+  sensor" through six wrong hypotheses.
+- **Motors boot disabled:** motion silently does nothing, while reads still work, until
+  `enable_motors()`. The controller's `wake_up()` handles it.
+- **The SDK turns the body to follow the head by default.** The bootstrap passes
+  `automatic_body_yaw=False`; keep it.
 
-## Repo conventions
+## Development standards
 
-- **Monorepo layout (proposed):** `packages/kit` (shared UI kit), `apps/console` (Console
-  shell), `apps/reachy` (Reachy shell — React bundle + the thin Python `ReachyMiniApp` bootstrap).
-- **Code-split by target.** The heavy dashboard viz (react-flow/visx graphs) must **never enter
-  the Reachy on-device bundle** — the Pi target imports only SetupWizard/StatusChip/MemoryView/
-  RunSurface. Keep the bundle lean so one-click install doesn't time out or fill the SD card.
-- **Loopback bind; remote reach only through a TLS proxy and a paired, scoped device.** Desktop
-  `maxim serve` binds **`127.0.0.1`** (it holds keys, can run + configure Maxim) — never `0.0.0.0`;
-  remote reach to it is a TLS proxy plus a paired, scoped device. A **device console** (the Reachy
-  app) binds its LAN under A9, behind the Host/Origin allowlists (`build_app(extra_trusted_origins=…)`)
-  and bearer auth; its trust boundary is Pollen's dashboard. A hosted console stays an explicit
-  non-goal. (pymaxim [console_tunnel_hardening.md](https://github.com/dennys246/Maxim/blob/main/docs/plans/deferred/console_tunnel_hardening.md) A9,
-  [phone_device.md](https://github.com/dennys246/Maxim/blob/main/docs/plans/deferred/phone_device.md) PD2.)
-- **Tests run offline.** Mock the facade client / `maxim serve` / the Reachy SDK; no test spins
-  up a real robot or real LLM. Component tests via vitest against a fake facade.
-- **Two renderers, one event model.** The kit's `EventClient` consumes the same
-  `sim_log`/`observe`/`api.on()` stream the terminal `MaximDisplay` (pymaxim `interactive/`)
-  does — **port that display's information architecture** (panel spread, bio-dim/scene-bright,
-  the `DisplayExtension` plugin pattern), not the Rich code.
-- **Privacy is a shipped feature.** The Reachy daemon's `/ws/sdk` has no auth; the app reads
-  mics/camera and (in cloud mode) phones an LLM. Store listing states what leaves the device
-  and what's stored in `~/.maxim/`.
-- **Versioning split:** the Reachy target tracks **Pollen SDK** cadence; the kit + Console track
-  **pymaxim**. Pin the `pymaxim` dependency explicitly.
+- **No band-aid fixes.** Fix the root cause, not the symptom (a swallowed exception, a special case, a
+  flag around broken behaviour). If the fix belongs in pymaxim, say so and do it there.
+- **Before building a mechanism here, ask:** is it presentation, or logic that belongs in pymaxim?
+- **Two-lens review before merge, on the diff as it merges.** Use a different reader, not a more
+  careful one. Review again if the branch keeps growing.
+- **Verify actuation before theorizing about a sensor**, and read the vendor's docs before
+  reverse-engineering kinematics.
+- **Prefer config over new env vars:** pymaxim tunables go in `config.json`, not new `MAXIM_*` names.
+- **Dormancy over deletion.** Mark a mechanism that does not earn its keep dormant.
+- **Never rename pymaxim's bio-system classes** (Hippocampus, NAc, ATL, EC, SCN).
+- **Privacy is a shipped feature.** `apps/reachy/PRIVACY.md` is a promise to owners. This version
+  never reads the microphone or camera. Change that page before a version that does.
+
+## Versioning
+
+- The **Reachy target** follows Pollen's SDK cadence; the **kit and Console** follow pymaxim.
+- `apps/reachy/pyproject.toml` pins `pymaxim` explicitly; bump it deliberately. pymaxim's `reachy`
+  extra owns the `reachy-mini` range, so never pin it here too.
+- Bump the app or target version on any change to runtime behaviour, setup or SDK compatibility.
+- After every pymaxim release, run `python3 scripts/check_pymaxim_vendor.py <version>`. The release
+  order is in the [release checklist](docs/release-checklist.md).
+
+## Private notes
+
+The owner's agents share notes in `~/.agents/memory/maxim-pulse/`; start with its `MEMORY.md`. The
+folder is optional: if it is missing or your sandbox blocks it, carry on. Notes are background, not
+rules, and may be stale, so check them against the code. Anything every contributor needs belongs in
+this repo instead. Never copy a note into the repo without the owner's approval, and never write
+credentials there.
+
+End of AGENTS.md

@@ -20,7 +20,7 @@ Everything hard lives behind pymaxim facades; this file only sequences them:
 3. **Honor stop_event — the dashboard stop IS the session boundary.**
    ``handle.stop(consolidation="full")`` + server shutdown, in ``finally``.
    This line is load-bearing: if it silently no-ops, the cross-session
-   "remembers you" thesis breaks (AGENTS.md § execution flows). The whole
+   "remembers you" thesis breaks (AGENTS.md § Execution flows). The whole
    stop fits inside Pollen's 20 s kill (``STOP_BUDGET_S``, pulse #67).
 
 Dependencies are injectable so tests run fully offline (no pymaxim, no robot,

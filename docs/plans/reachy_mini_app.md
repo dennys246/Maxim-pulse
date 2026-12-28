@@ -215,8 +215,7 @@ Ready to copy into the app repo root:
 
 - [`AGENTS.md`](../../AGENTS.md) (repo root) — durable architecture + development
   standards + Maxim topology/execution-flow + the Reachy hardware traps. The substantive one.
-- [`CLAUDE.md`](../../CLAUDE.md) (repo root) — operational checks + commands +
-  Claude-specific workflow; points at AGENTS.md for the rest.
+- `CLAUDE.md` — operational checks + commands; merged into AGENTS.md on 2026-12-28.
 
 Both are distilled deliberately — they carry Maxim's *principles* (no-band-aid, front-gate,
 two-lens review, verify-actuation, config-over-env, dormancy), not the full invariant ledger,

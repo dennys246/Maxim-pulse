@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * pnpm size:reachy — the Reachy on-device bundle guard (CLAUDE.md required check).
+ * pnpm size:reachy — the Reachy on-device bundle guard (AGENTS.md § Required checks).
  *
  * Two assertions over apps/reachy/ui/dist:
  *   1. SIGNATURE SCAN (the real guard): no heavy-viz module may appear in ANY
  *      chunk — react-flow / visx signatures fail the build. This is what proves
- *      the code-split boundary holds (AGENTS.md § code-split).
+ *      the code-split boundary holds (AGENTS.md § Code-split).
  *   2. GZIP BUDGET (secondary): a loose total-size ceiling as an early-warning
  *      trip-wire while the shell is near-empty; tighten as real components land.
  */
