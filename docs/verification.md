@@ -33,7 +33,9 @@ tests, against a fake SDK, are `python -m pytest apps/reachy -q`.
 
 ## Setup writes real config
 
-- After a mesh or cloud choice, pymaxim's `placement_resolvable()` returns true for that kind.
+- After a mesh or cloud choice, pymaxim's `placement_resolvable()` returns true **and names that kind**.
+- **Switch both ways,** cloud to mesh and mesh to cloud, and check the kind again. An explicit
+  `placement` outranks `remote_url`, so a choice counts only once `placement_resolvable()` names it.
 - Mesh writes `role`, `lanes.large.remote_url` and `lanes.large.remote_api_key_ref`. Cloud writes
   `lanes.large.placement`, `cloud.enabled` and `cloud.max_lanes`.
 - The key landed as a **ref** (a file or keyring), never inline in `~/.config/maxim/config.json`.
@@ -80,10 +82,13 @@ On `stop_event`, confirm on the robot that:
 
 - the app log shows full session-end consolidation, and `~/.maxim/` grows;
 - the app stops within Pollen's 20 s, with no "forcing termination" in the daemon's journal;
+- the log has no `cerebellum save failed`, `session_end_not_reached` or `session_after_steps_dropped`
+  line. The last two mean `save_cerebellum()` was skipped or left to a loop that may not have finished;
 - after a restart it remembers something from the last session.
 
-The embodied handle exists only once an LLM is configured, so check with setup complete. A silent
-no-op here breaks the cross-session claim (AGENTS.md § Execution flows).
+Two agents stop here, inside one budget: the bootstrap's embodied handle, which exists only once an LLM
+is configured, and the console's own agent, which Talk uses. Check with setup complete and after a
+typed conversation. A silent no-op here breaks the cross-session claim (AGENTS.md § Execution flows).
 
 ## The live stream renders
 
