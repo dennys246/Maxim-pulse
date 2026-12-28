@@ -13,6 +13,8 @@ Run from a laptop on the robot's network. Neither script is part of CI: they tou
 
 The daemon was running `AnalyticalKinematics` when checked on the robot (2026-12-03), so Placo's 55° cap did not apply.
 
+The daemon's read-only routes, on port 8000: `GET /api/daemon/status` (liveness and version) and `GET /api/state/doa` (sound direction).
+
 Automatic yaw is a clamp, not a trigger. It moves the body only by how far the head is past 65° from the body target (`reachy-mini-rust-kinematics` `inverse_kinematics_safe`). Maxim's controller clamps at exactly 65°, so a test only shows something if the head reaches that limit.
 
 The test plan is pymaxim `docs/plans/motion_path_model.md` §13. It waits for #1499 PR 3. **Never** command the head past 65° to provoke the drag on the robot: with the setting off, that goes to the unclamped IK. Use `reachy-mini-daemon --sim` for that.

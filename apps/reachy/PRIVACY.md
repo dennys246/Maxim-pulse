@@ -34,9 +34,12 @@ sees your network address, as with any download; nothing about you is sent.
 - **The robot's health** — processor, memory, disk and temperature, shown on the
   page.
 
-**This version does not listen or look.** You talk to Maxim by typing. The app
-never reads the microphone or the camera, so it neither records nor sends audio
-or video. It uses the speaker, to say the sign-in code. When a later version
+**This version does not listen or look.** You talk to Maxim by typing. Maxim does
+not use the microphone or the camera, and it neither records nor sends audio or
+video. The robot's own software (Pollen's SDK) does open the camera when the app
+starts, and depending on how it connects it may open the microphone too. Maxim
+never looks at or keeps what they pick up. It uses the speaker, to say the
+sign-in code. When a later version
 listens or looks, this page has to change first.
 
 ## What is stored on the robot

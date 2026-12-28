@@ -55,7 +55,9 @@ pnpm build              # both targets
 pnpm size:reachy        # needs a build; no heavy viz and under the gzip budget
 python3 scripts/check_agent_docs.py         # this file and the guidance links
 
-# If any Python changed (needs ruff, pytest and setuptools, e.g. in a venv):
+pnpm dist:pack         # needs a build; both bundles carry a complete stamp
+
+# CI always runs these. Run them if any Python changed (needs a venv with ruff, pytest, setuptools):
 ruff check apps/reachy scripts e2e
 ruff format --check apps/reachy scripts e2e
 python -m pytest apps/reachy scripts/tests -q
@@ -71,15 +73,17 @@ These run a real pymaxim in a throwaway venv and HOME, so they need network acce
 | A pulse or pymaxim release                                | [release checklist](docs/release-checklist.md)           |
 
 - A pin bump does not merge on a red smoke. CI runs the smoke when the pin line moves, not for a
-  bootstrap-only change: run that one yourself. GitHub does not enforce this.
+  bootstrap-only change: run that one yourself or dispatch the workflow. GitHub does not enforce this.
+- CI runs the browser suite only when a PR changes `packages/kit/openapi.json`.
+- `PYMAXIM_SPEC=<wheel>` before the smoke or `pnpm e2e` tests a pymaxim candidate.
 - **Ask the owner before each `pnpm live --agent` run.** It copies their real LLM routing and keys into
   the throwaway HOME, and its turns can cost money.
 - Never fire `POST /api/run` from a smoke test: against a normal backend it starts a real agent on the
   shared `~/.maxim/`.
 
-**Tests stay offline.** No unit or component test may use a real robot, a real LLM or a live
-`maxim serve`: mock the facade client, and use a fake Reachy SDK (the real `ReachyMini()` blocks
-without hardware). Only the scripts in the table above start a real server.
+**Tests stay offline.** Outside the scripts in the table above, no test may use a real robot, a real
+LLM or a live `maxim serve`: mock the facade client, and use a fake Reachy SDK (the real
+`ReachyMini()` blocks without hardware).
 
 **Fakes prove wiring; only real releases prove compatibility.** Every fake passed while pymaxim
 1.3.2 could not speak a pairing code. Verify a claim about a pymaxim release with the smoke or a run
@@ -118,9 +122,10 @@ newer backend declares `requires: [seam]` and shows its `missing` text when the 
 (strict `hasSeam`), never a blank panel. A new device is a new profile, build config and size budget.
 
 **Two renderers, one event model.** The kit consumes the same `sim_log` / `observe` / `api.on()`
-stream as pymaxim's terminal `MaximDisplay`. Port that display's information architecture, not its
-Rich code. Key panels off the stream's own `kind`, `tier` and channel; never invent event kinds in the
-UI. An event may open a panel, but never one the user closed.
+stream as pymaxim's terminal `MaximDisplay`. Port that display's information architecture and its
+`DisplayExtension` panel pattern, not its Rich code. Key panels off the stream's own `kind`, `tier`
+and channel; never invent event kinds in the UI. An event may open a panel, but never one the user
+closed.
 
 **Stack:** React 19, Vite 6, Tailwind 4 and the kit's own primitives (`packages/kit/src/design`).
 Graphs use `@xyflow/react`, behind `@maxim/kit/viz`.
@@ -168,7 +173,8 @@ out or fill the SD card. The Reachy UI imports only the root `@maxim/kit` entry,
   keyring refs, never inline. Mesh setup writes `role`, `lanes.large.remote_url` and a key ref; cloud
   setup writes `lanes.large.placement` and `cloud.*`. Never read `lanes.large.placement` through
   `resolve_setting()`: it raises, and that took the app down on a real robot. pymaxim's
-  `placement_resolvable()` answers "is an LLM configured?".
+  `placement_resolvable()` answers "is an LLM configured?". An explicit
+  `placement` outranks `remote_url`, so [check after a switch](docs/verification.md#setup-writes-real-config).
 - **Memory** is the bio-stack in `~/.maxim/`; the `RECALL` seam reads it.
 - **`HANDLE`** is the agent loop, embodied or headless, behind one interface.
 
@@ -179,13 +185,14 @@ runs still return 501.
 
 **Reachy app:** the dashboard starts `ReachyMiniApp.run(stop_event)`, which serves the bundle and,
 once an LLM is configured, builds the embodied agent (`HANDLE`). Without one it serves setup only.
-Talk reaches pymaxim's own body-less `console_agent`, not that handle.
+Talk reaches the console's own body-less agent (`console_agent` by default), not that handle.
 
 **The stop path is load-bearing.** A dashboard stop is a session boundary: it asks for **full**
 consolidation, or "remembers you" silently stops being true. Pollen kills the app 20 s after the stop,
-so everything shares one budget (`STOP_BUDGET_S` in `apps/reachy/maxim_reachy_app/app.py`). pymaxim
-saves every store first and consolidates only within the deadline: a short stop may skip
-consolidation, never a save.
+so both agents share one budget (`STOP_BUDGET_S` in `apps/reachy/maxim_reachy_app/app.py`). pymaxim
+saves its stores before it consolidates, but the last steps, including `save_cerebellum()`, run after
+the session ends and are dropped if a running loop outlasts the deadline. A stop is not proof of a
+save: [verify it](docs/verification.md#session-end-persists-reachy).
 
 ## Reachy traps
 
@@ -216,8 +223,10 @@ Authority: `docs/embodiment/reachy_mini/` in pymaxim, plus Pollen's docs.
 - **Prefer config over new env vars:** pymaxim tunables go in `config.json`, not new `MAXIM_*` names.
 - **Dormancy over deletion.** Mark a mechanism that does not earn its keep dormant.
 - **Never rename pymaxim's bio-system classes** (Hippocampus, NAc, ATL, EC, SCN).
-- **Privacy is a shipped feature.** `apps/reachy/PRIVACY.md` is a promise to owners. This version
-  never reads the microphone or camera. Change that page before a version that does.
+- **Privacy is a shipped feature.** `apps/reachy/PRIVACY.md` is a promise to owners. Maxim
+  does not use the microphone or camera yet, but Pollen's SDK opens the camera when the app starts.
+  Change that page before that changes. The store listing must say what leaves the robot and what
+  `~/.maxim/` keeps.
 
 ## Versioning
 
