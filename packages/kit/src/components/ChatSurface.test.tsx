@@ -68,16 +68,36 @@ test('🎲 lists the server’s campaigns and launches the chosen one', async ()
   })
 })
 
-test('a premise-only launch sends input for Maxim to imagine', async () => {
+test('a premise-only launch sends the premise as input', async () => {
   const facade = new MockFacade()
   renderChat(facade)
   await userEvent.click(screen.getByLabelText('Start Adventure'))
-  await userEvent.type(screen.getByLabelText(/Describe an adventure/), 'A heist on a sky-fortress')
+  await userEvent.type(screen.getByLabelText(/Describe a premise/), 'Learn herbalism from a healer')
   await userEvent.click(screen.getByRole('button', { name: 'Begin' }))
   expect(facade.requests).toContainEqual({
     endpoint: '/api/run',
-    body: { mode: 'adventure', campaign: null, input: 'A heist on a sky-fortress' },
+    body: { mode: 'adventure', campaign: null, input: 'Learn herbalism from a healer' },
   })
+})
+
+test('a premise the server refuses shows the server’s own reason', async () => {
+  // pymaxim answers a premise that selects no built-in arc with a 422 whose
+  // detail names what would select one; the chat shows it rather than a
+  // started run that never comes.
+  // The server's wording (pymaxim #2059), with both lists cut short here.
+  const detail =
+    "the premise 'A heist on a sky-fortress' selects no builtin narrative arc. " +
+    'Use an arc name as the whole goal (causal_learning, memory_recall, skill_learning), ' +
+    'or a goal containing one of: memory, recall, learn, herbalism'
+  const facade = new MockFacade()
+  facade.run = vi.fn().mockRejectedValue(new FacadeError(422, detail, '/api/run'))
+  renderChat(facade)
+  await userEvent.click(screen.getByLabelText('Start Adventure'))
+  await userEvent.type(screen.getByLabelText(/Describe a premise/), 'A heist on a sky-fortress')
+  await userEvent.click(screen.getByRole('button', { name: 'Begin' }))
+  expect(await screen.findByText(`Couldn’t start: ${detail}`)).toBeInTheDocument()
+  // the 422 branch, not the generic error line
+  expect(screen.queryByText(/Something went wrong/)).not.toBeInTheDocument()
 })
 
 test('the launcher enforces the server’s exactly-one rule', async () => {
@@ -91,7 +111,7 @@ test('the launcher enforces the server’s exactly-one rule', async () => {
   )
   expect(screen.getByRole('button', { name: 'Begin' })).toBeEnabled()
   // choosing a campaign locks the premise box, so both can never be sent
-  expect(screen.getByLabelText(/Describe an adventure/)).toBeDisabled()
+  expect(screen.getByLabelText(/Describe a premise/)).toBeDisabled()
 })
 
 test('a RESPONSE record renders as Maxim speaking', async () => {

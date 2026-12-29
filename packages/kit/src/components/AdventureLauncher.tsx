@@ -4,11 +4,19 @@ import type { CampaignInfo, RunRequest } from '../facade/types'
 
 /**
  * AdventureLauncher — the 🎲 popup: pick a campaign the server offers, or
- * describe a premise and let Maxim imagine one.
+ * describe a premise and Maxim plays the built-in story arc it matches.
  *
  * Both paths are live: `GET /api/campaigns` lists what the server can run
  * (the shell never types paths), and `mode="adventure"` accepts EXACTLY ONE of
  * `campaign` (an authored YAML) or `input` (a free-text premise).
+ *
+ * A premise does not invent a story: the server picks one of its built-in
+ * arcs from the premise's words. Which words select which arc is pymaxim's
+ * table, not ours, so this popup names none of them. A premise that selects
+ * no arc: pymaxim 1.3.7 and earlier quietly play the memory-recall arc
+ * instead; from the release carrying pymaxim #2059 the server refuses it
+ * with a 422 whose detail says what would select one, and ChatSurface shows
+ * that detail as-is.
  */
 export function AdventureLauncher({
   open,
@@ -115,13 +123,13 @@ export function AdventureLauncher({
         <p className="my-3 text-center text-xs text-fg-muted">— or —</p>
 
         <label className="text-sm text-fg-muted" htmlFor="launcher-idea">
-          Describe an adventure and let Maxim imagine it
+          Describe a premise and Maxim plays the built-in story it matches
         </label>
         <textarea
           id="launcher-idea"
           rows={3}
           className="mt-1 w-full rounded-panel border border-edge bg-bio px-2 py-1 text-sm text-fg"
-          placeholder="A heist on a sky-fortress during a lightning storm…"
+          placeholder="Learn herbalism from the village healer…"
           value={idea}
           disabled={hasCampaign}
           onChange={(event) => setIdea(event.target.value)}
