@@ -84,11 +84,11 @@ test('a premise the server refuses shows the server’s own reason', async () =>
   // pymaxim answers a premise that selects no built-in arc with a 422 whose
   // detail names what would select one; the chat shows it rather than a
   // started run that never comes.
-  // The server's wording (pymaxim #2059), with both lists cut short here.
+  // The server's wording (pymaxim #2059), with its list of words cut short here.
   const detail =
-    "the premise 'A heist on a sky-fortress' selects no builtin narrative arc. " +
-    'Use an arc name as the whole goal (causal_learning, memory_recall, skill_learning), ' +
-    'or a goal containing one of: memory, recall, learn, herbalism'
+    "the premise 'A heist on a sky-fortress' selects no built-in story. " +
+    "Use a word that picks one of Maxim's built-in stories, such as 'memory' (memory_recall), " +
+    "'skill' (skill_learning), or a story's exact name as the whole premise."
   const facade = new MockFacade()
   facade.run = vi.fn().mockRejectedValue(new FacadeError(422, detail, '/api/run'))
   renderChat(facade)
