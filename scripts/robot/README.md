@@ -9,7 +9,9 @@ Run from a laptop on the robot's network. Neither script is part of CI: they tou
 - **`measure_antennas.py`**: hand-measures the antenna range.
   - Stop the Maxim app first. The script turns off only the antenna motors and reads joint positions.
   - Needs `reachy-mini` at the daemon's version.
-  - It opens the robot with `automatic_body_yaw=False, media_backend="no_media"`, as every SDK-client test script should.
+  - It opens the robot with `automatic_body_yaw=False, media_backend="no_media"`, as every SDK-client test script should. The default media backend loads GStreamer, which fails on a Mac without it.
+
+The daemon was running `AnalyticalKinematics` when checked on the robot (2026-12-03), so Placo's 55° cap did not apply.
 
 The daemon's read-only routes, on port 8000: `GET /api/daemon/status` (liveness and version) and `GET /api/state/doa` (sound direction).
 
