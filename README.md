@@ -24,7 +24,7 @@ console is reachable on the robot's LAN, behind host/origin allowlists and beare
 | `apps/console` | Console shell (Layer 3)                                                                                                                |
 | `apps/reachy`  | Reachy shell (Layer 3): lean on-device UI bundle (`ui/`) + thin Python `ReachyMiniApp` bootstrap                                       |
 
-Heavy dashboard viz (`@maxim/kit/viz` — react-flow/visx) never enters the Reachy
+Heavy dashboard viz (`@maxim/kit/viz` — react-flow) never enters the Reachy
 on-device bundle; `pnpm size:reachy` enforces it.
 
 ## Develop
@@ -39,8 +39,8 @@ pnpm lint && pnpm format:check && pnpm typecheck && pnpm test
 pnpm build && pnpm size:reachy
 ```
 
-Architecture and standards: [AGENTS.md](AGENTS.md) · workflow and checks:
-[CLAUDE.md](CLAUDE.md) · plans: [docs/plans/](docs/plans/).
+Architecture, standards and checks: [AGENTS.md](AGENTS.md) · verification runbooks:
+[docs/verification.md](docs/verification.md) · plans: [docs/plans/](docs/plans/).
 
 ## Shipping the UI to Python (the dist handoff)
 

@@ -8,7 +8,7 @@ pymaxim's console server, its voice provisioner (a real download + sha256
 verify + load into a temp home), its TTS, its device speak sink.
 
 It is the gate for any change to the robot extra's pymaxim pin
-(CLAUDE.md § Required checks). Run it through scripts/smoke-reachy-release.sh,
+(AGENTS.md § Required checks). Run it through scripts/smoke-reachy-release.sh,
 which builds the throwaway venv and home; running it directly would write to
 the real ~/.maxim.
 

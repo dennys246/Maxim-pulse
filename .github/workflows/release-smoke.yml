@@ -10,7 +10,7 @@ on:
   # bootstrap wires, any other PR would go red for reasons it did not cause.
   # The path filter can only see the FILE, so the `pin` step below checks the
   # robot pin LINE itself and skips the smoke when only packaging changed.
-  # A bootstrap change runs the smoke locally (CLAUDE.md) or via dispatch.
+  # A bootstrap change runs the smoke locally (AGENTS.md § Required checks) or via dispatch.
   pull_request:
     paths:
       - apps/reachy/pyproject.toml

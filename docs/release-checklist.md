@@ -18,8 +18,9 @@ Each tier tests something the one before it can't.
 
 ## Release-day order
 
-The order matters, because Maxim's publish step re-checks that its vendored pin is the newest
-stable pulse tag for the contract.
+For a contract change, the pulse tag that carries it already exists before step 1. From then until
+pymaxim publishes, push no new pulse tag. The order matters, because Maxim's publish step re-checks
+that its vendored pin is the newest stable pulse tag for the contract.
 
 1. **pymaxim vendors the pulse tag** and builds a candidate wheel.
 2. **Tier A on the candidate:** `scripts/release-acceptance.sh <wheel>`, with
@@ -34,6 +35,11 @@ stable pulse tag for the contract.
 7. Merge the robot PR with its pin moved to the release (its *Release smoke* must pass), then
    **Tier C** on the robot.
 8. Tag the pulse release.
+
+After every pymaxim release, also run `python3 scripts/check_pymaxim_vendor.py <version>` (Tier A's
+`vendor` step runs the same check). It reads the wheel from PyPI and fails unless its console bundle
+is the newest pulse tag for its contract, built from a clean tree. pymaxim 1.3.2 shipped v0.4.0 while
+v0.4.1, the fix made for that release, already existed.
 
 ## Tier A — automated
 
@@ -78,7 +84,7 @@ way to *look* at any PR: `scripts/live.sh --with <PR#>`.
 - [ ] No contract-mismatch banner; the backend chip shows `<version>`.
 - [ ] Start a short task, something that uses two or three tools.
 - [ ] **Live:** events stream into the activity and thinking panels while it runs, and the turn
-      status moves. This is the "EventClient renders the live stream" check in CLAUDE.md, which
+      status moves. This is the "EventClient renders the live stream" check in [verification.md](verification.md), which
       nothing automates.
 - [ ] The health strip updates while the agent runs.
 - [ ] **After:** Logs → Runs lists the run at the top. Open it: the goal, the outcome and the

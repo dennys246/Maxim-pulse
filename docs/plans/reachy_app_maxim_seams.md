@@ -143,5 +143,5 @@ Remaining sub-decisions (deferred to build, not blocking):
 
 ## References
 
-- App-repo plans: [reachy_mini_app.md](reachy_mini_app.md) · [reachy_dm_app.md](reachy_dm_app.md) · repo-root [AGENTS.md](../../AGENTS.md) / [CLAUDE.md](../../CLAUDE.md)
+- App-repo plans: [reachy_mini_app.md](reachy_mini_app.md) · [reachy_dm_app.md](reachy_dm_app.md) · repo-root [AGENTS.md](../../AGENTS.md)
 - [perception_pipeline_placement.md](perception_pipeline_placement.md) (VOICE STT placement) · [deferred/dungeon_master_extensions.md](deferred/dungeon_master_extensions.md) (CONTENT depth gate)

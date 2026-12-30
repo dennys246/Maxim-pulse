@@ -2,9 +2,9 @@
 #
 # Base deps stay EMPTY so CI and dev installs are instant; everything real
 # rides the `robot` extra. pymaxim's own `reachy` extra owns the SDK pin
-# (`reachy-mini[gstreamer]>=1.8.3,<1.9` from pymaxim 1.3.6) — we do not
+# (`reachy-mini>=1.8.3,<1.9` from pymaxim 1.3.6) — we do not
 # double-pin it here, so the version-match-after-reflash rule has one owner.
-# This target versions on Pollen's SDK cadence (CLAUDE.md § Versioning).
+# This target versions on Pollen's SDK cadence (AGENTS.md § Versioning).
 # The app is installed onto the robot with pip, from a checkout whose
 # maxim_reachy_app/ui_dist/ holds the extracted reachy-dist.tar.gz (README §
 # vendoring). Without the package-data rule below, pip silently drops ui_dist/
@@ -50,7 +50,7 @@ maxim_reachy_app = "maxim_reachy_app.main:MaximReachyApp"
 # (GHSA-3r8x-x4r3-wg3w); 1.3.5 fixed keys in logs (GHSA-rm3x-grr2-hfff) and a
 # stop mid-reply that outlived Pollen's 20 s kill (#1902). A lower floor would
 # let an app update keep an affected pymaxim already on the robot. Bump deliberately
-# (CLAUDE.md § Versioning).
+# (AGENTS.md § Versioning).
 # `tts` is not optional here: the pairing announcer synthesizes the spoken code
 # with piper-tts, which lives in pymaxim's `tts` extra, NOT `reachy` or
 # `console`. Without it the announcer fails (ImportError, logged by type only)
@@ -65,7 +65,7 @@ target-version = "py310"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Make `python -m pytest apps/reachy -q` work from the repo root (CLAUDE.md/CI)
+# Make `python -m pytest apps/reachy -q` work from the repo root (AGENTS.md/CI)
 # without installing the package: put this directory on sys.path.
 pythonpath = ["."]
 

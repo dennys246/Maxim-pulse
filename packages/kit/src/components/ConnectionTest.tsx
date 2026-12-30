@@ -7,7 +7,7 @@ import type { ProbeRequest, ProbeResult } from '../facade/types'
  * ConnectionTest — structured pass/fail + fix-hint over the PROBE seam
  * (maxim_console.md component inventory). The SetupWizard's "Test connection"
  * button: parent supplies the ProbeRequest from its form values; this runs the
- * probe and renders the outcome. Never hand-rolls probe logic (CLAUDE.md —
+ * probe and renders the outcome. Never hand-rolls probe logic (docs/verification.md —
  * "Test connection" calls the PROBE seam).
  */
 export interface ConnectionTestProps {

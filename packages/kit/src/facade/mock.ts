@@ -29,7 +29,7 @@ import type {
 /**
  * MockFacade — the offline test double behind every kit/component test.
  * No test spins up a real robot, a real LLM, or a live `maxim serve`
- * (CLAUDE.md); components render against this instead. All shapes come from
+ * (AGENTS.md); components render against this instead. All shapes come from
  * the generated contract, so a pymaxim schema change breaks this loudly at
  * typecheck time.
  */
